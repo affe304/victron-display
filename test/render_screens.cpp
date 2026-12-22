@@ -251,6 +251,31 @@ int main() {
       ui.page = screen::P_SOLAR; page(s, ui, v, h, "test/out/50-solar-removed.ppm");
       scr::lang = scr::LANG_EN;
     }
+    // a finger on a button, a tab, a row: how it looks while pressed (day and night)
+    {
+      screen::Info pi = in; pi.socAlarm = false;
+      struct P { screen::Page page; screen::View view; int x, y; bool night; const char* f; } ps[] = {
+          {screen::P_HOME, screen::V_LIST, 400, 294, false, "test/out/80-pressed-tab.ppm"},
+          {screen::P_MENU, screen::V_LIST, 300, 26, false, "test/out/81-pressed-add.ppm"},
+          {screen::P_MENU, screen::V_LIST, 200, 100, false, "test/out/82-pressed-row.ppm"},
+          {screen::P_MENU, screen::V_SETTINGS, 300, 160, false, "test/out/83-pressed-soft.ppm"},
+          {screen::P_HOME, screen::V_LIST, 100, 140, false, "test/out/84-pressed-soc.ppm"},
+          {screen::P_MENU, screen::V_SETTINGS, 300, 160, true, "test/out/85-pressed-soft-night.ppm"},
+          {screen::P_MENU, screen::V_LIST, 300, 26, true, "test/out/86-pressed-add-night.ppm"},
+          {screen::P_HOME, screen::V_LIST, 240, 294, true, "test/out/87-pressed-tab-night.ppm"},
+      };
+      for (auto& q : ps) {
+        ui = screen::Ui(); scr::lang = scr::LANG_EN;
+        ui.page = q.page; ui.view = q.view; ui.night = q.night;
+        LGFX_Sprite f(&s);
+        f.setColorDepth(16); f.createSprite(screen::W, screen::H);
+        screen::draw(f, ui, v.data(), v.size(), pi, 1000);
+        int rx, ry, rw, rh;
+        if (screen::hit(q.x, q.y, rx, ry, rw, rh)) screen::pressedLook((uint16_t*)f.getBuffer(), screen::W, screen::H, rx, ry, rw, rh);
+        else printf("  (nothing at %d,%d for %s)\n", q.x, q.y, q.f);
+        save(f, q.f);
+      }
+    }
     // the demo mode: made-up devices at three moments of its round, and its history
     {
       screen::Info dm = in;

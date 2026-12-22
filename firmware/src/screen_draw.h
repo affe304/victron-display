@@ -118,5 +118,11 @@ void drawPulse(lgfx::LovyanGFX& g, uint32_t ms, int& x, int& y, int& w, int& h);
 void splash(lgfx::LovyanGFX& g, const char* line, bool night);
 // A touch at x, y on what was drawn last. Changes ui and calls the actions. True: redraw.
 bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const Actions& a);
+// The button or row at x, y on the page last drawn (the last drawn lies on top): false if none
+bool hit(int x, int y, int& rx, int& ry, int& rw, int& rh);
+// Drawn over that button or row while the finger is on it, in a picture of w x h pixels as the
+// panel takes them (16 bits, high byte first): a button goes darker (lighter at night) within
+// its round shape, a row or a tab gets a light shade over all of it
+void pressedLook(uint16_t* buf, int w, int h, int rx, int ry, int rw, int rh);
 
 }  // namespace screen

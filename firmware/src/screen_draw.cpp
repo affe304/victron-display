@@ -1028,6 +1028,46 @@ void splash(lgfx::LovyanGFX& g, const char* line, bool night) {
   text(g, &fM, W / 2, H / 2 + 26, line, DIM, textdatum_t::middle_center);
 }
 
+bool hit(int x, int y, int& rx, int& ry, int& rw, int& rh) {
+  for (int i = nb - 1; i >= 0; i--)
+    if (x >= btns[i].x && x < btns[i].x + btns[i].w && y >= btns[i].y && y < btns[i].y + btns[i].h) {
+      rx = btns[i].x, ry = btns[i].y, rw = btns[i].w, rh = btns[i].h;
+      return true;
+    }
+  return false;
+}
+
+void pressedLook(uint16_t* buf, int w, int h, int rx, int ry, int rw, int rh) {
+  if (!buf) return;
+  if (rx < 0) rw += rx, rx = 0;
+  if (ry < 0) rh += ry, ry = 0;
+  if (rx + rw > w) rw = w - rx;
+  if (ry + rh > h) rh = h - ry;
+  if (rw <= 0 || rh <= 0) return;
+  auto pack = [](uint32_t c) {  // 0xRRGGBB as the panel takes it
+    uint16_t v = (uint16_t)(((c >> 8) & 0xF800) | ((c >> 5) & 0x07E0) | ((c & 0xFF) >> 3));
+    return (uint16_t)(v << 8 | v >> 8);
+  };
+  const uint16_t bg = pack(BG);
+  uint32_t nbg = 0;
+  for (int y = ry; y < ry + rh; y++)
+    for (int x = rx; x < rx + rw; x++) nbg += buf[y * w + x] == bg;
+  // mostly its own colour: a button, so not its round corners; mostly the page: a row or a tab
+  const bool button = nbg < (uint32_t)rw * rh / 2;
+  const int k = button ? 100 : 32;  // of 256, towards the ink: darker by day, lighter at night
+  const int ir = (INK >> 16) & 0xFF, ig = (INK >> 8) & 0xFF, ib = INK & 0xFF;
+  for (int y = ry; y < ry + rh; y++)
+    for (int x = rx; x < rx + rw; x++) {
+      uint16_t& p = buf[y * w + x];
+      if (button && p == bg) continue;
+      uint16_t v = (uint16_t)(p << 8 | p >> 8);
+      int r = (v >> 8) & 0xF8, g = (v >> 3) & 0xFC, b = (v << 3) & 0xF8;
+      r += (ir - r) * k / 256, g += (ig - g) * k / 256, b += (ib - b) * k / 256;
+      v = (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+      p = (uint16_t)(v << 8 | v >> 8);
+    }
+}
+
 bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const Actions& a) {
   const Btn* b = nullptr;
   for (int i = nb - 1; i >= 0; i--)  // the last drawn lies on top

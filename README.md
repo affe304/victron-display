@@ -105,6 +105,10 @@ Kortets USB-port är också en seriell port (115200). Där skrivs start och kras
 `b` (ett pip), `t` (tider: hur länge skärmen ritar och skickar bilden, och längsta tiden för varje del av
 programmets slinga; `T` nollställer dem också).
 
+Ett tryck syns direkt: knappen blir mörkare (ljusare i nattläget), en rad eller flik får en ljus skugga, så
+länge fingret ligger kvar. Knappen gör sin sak när fingret lyfts. Drar man av fingret från knappen händer
+inget.
+
 Skärmen ritar hela bilden i minnet men skickar bara de delar som ändrats till panelen (en hel bild tar cirka
 65 ms, en ny siffra några få). Sidor med levande värden ritas om två gånger i sekunden, övriga en gång.
 När WiFi är av lyssnar Bluetooth hela tiden; med WiFi på delas radion.

@@ -121,6 +121,19 @@ bool asleep = false;     // the screen saver: backlight off until a touch
 uint8_t shownBright = 0;
 uint32_t lastDraw = 0, lastTouch = 0, lastPulse = 0;
 uint32_t lastActive = 0;  // last touch, or wake()
+// A press: shown at once where the finger is (pressedLook), acted on when the finger lifts, at
+// the place where it came down. Sliding off the button lets it go.
+struct Press {
+  bool on = false;
+  int x = 0, y = 0, rx = 0, ry = 0, rw = 0, rh = 0;
+} prs;
+uint32_t seenAt = 0;  // the touch screen last saw the finger
+
+void showPressed() {
+  if (!useFrame) return;
+  pressedLook((uint16_t*)frame.getBuffer(), W, H, prs.rx, prs.ry, prs.rw, prs.rh);
+  send();
+}
 
 void apply() {
   if (asleep) return;
@@ -173,12 +186,16 @@ void service(const scr::Dev* d, int n, Info& in, const Actions& a) {
   int32_t x, y;
   bool t = lcd.getTouch(&x, &y);
   uint32_t now = millis();
-  bool tap = t && !wasTouched;
-  wasTouched = t;
+  if (t) seenAt = now;
+  // a reading or two without the finger is not a lift yet
+  bool touching = t || (wasTouched && now - seenAt < 40);
+  bool tap = touching && !wasTouched, lift = !touching && wasTouched;
+  wasTouched = touching;
   if (t) lastActive = now;
   if (asleep) {
     if (!tap) return;  // dark: nothing to draw
     wake();            // the touch that wakes the screen presses nothing
+    prs.on = false;
     lastTouch = now;
     return;
   }
@@ -191,15 +208,25 @@ void service(const scr::Dev* d, int n, Info& in, const Actions& a) {
     ui.msg[0] = 0;
     return;
   }
-  if (tap && now - lastTouch > 200) {
-    lastTouch = now;
-    bool changed = press(ui, x, y, d, n, in, a);
-    apply();
-    // An action may have added or removed a device, and then d points to old data. Draw on the
-    // next call, when main has made a new list.
-    if (changed) {
-      dirty = true;
-      return;
+  if (tap) {  // the finger comes down: the button under it shows at once
+    prs.on = hit(x, y, prs.rx, prs.ry, prs.rw, prs.rh);
+    prs.x = x, prs.y = y;
+    if (prs.on) showPressed();
+  } else if (prs.on && t &&
+             (x < prs.rx - 14 || x >= prs.rx + prs.rw + 14 || y < prs.ry - 14 || y >= prs.ry + prs.rh + 14)) {
+    prs.on = false;  // slid off: let go
+    dirty = true;
+  }
+  if (lift && prs.on) {  // the finger lifts: now it acts
+    prs.on = false;
+    dirty = true;  // and the pressed look goes
+    if (now - lastTouch > 60) {
+      lastTouch = now;
+      bool changed = press(ui, prs.x, prs.y, d, n, in, a);
+      apply();
+      // An action may have added or removed a device, and then d points to old data. Draw on the
+      // next call, when main has made a new list.
+      if (changed) return;
     }
   }
   // live values twice a second; the history, the settings and the like once a second
@@ -211,6 +238,7 @@ void service(const scr::Dev* d, int n, Info& in, const Actions& a) {
     if (useFrame) {
       uint32_t t0 = micros();
       draw(frame, ui, d, n, in, now);
+      if (prs.on) pressedLook((uint16_t*)frame.getBuffer(), W, H, prs.rx, prs.ry, prs.rw, prs.rh);  // still held
       uint32_t ms = (micros() - t0 + 500) / 1000;
       st.draws++, st.drawSum += ms;
       if (ms > st.drawMax) st.drawMax = ms;
