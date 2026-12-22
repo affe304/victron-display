@@ -1,6 +1,7 @@
 #include "voice.h"
 
 #include <Arduino.h>
+#include <math.h>
 #include <ESP_I2S.h>
 #include <LovyanGFX.hpp>
 
@@ -40,7 +41,29 @@ void setVolume() {
   reg(0x32, v);
 }
 
+void silence(int ms);
+
+// Three short tones at 2 kHz, faded in and out so they do not click
+void beep() {
+  constexpr int TONE = RATE * 150 / 1000, FADE = RATE * 5 / 1000;
+  int16_t buf[2 * 160];
+  for (int k = 0; k < 3; k++) {
+    for (int t0 = 0; t0 < TONE; t0 += 160) {
+      for (int i = 0; i < 160; i++) {
+        int t = t0 + i, edge = t < TONE - t ? t : TONE - t;
+        float env = edge >= FADE ? 1.0f : edge < 0 ? 0.0f : (float)edge / FADE;
+        int16_t v = (int16_t)(env * 14000 * sinf(6.2831853f * 2000 * t / RATE));
+        buf[2 * i] = buf[2 * i + 1] = v;
+      }
+      i2s.write((const uint8_t*)buf, sizeof(buf));
+    }
+    silence(100);
+  }
+  silence(150);
+}
+
 void play(uint8_t id) {
+  if (id == V_BEEP) return beep();
   if (id >= V_COUNT) return;
   const VoiceClip& c = VOICE_CLIPS[id];
   int16_t buf[2 * 256];
@@ -101,9 +124,10 @@ void voiceVolume(bool on, uint8_t percent) {
   if (ok) setVolume();
 }
 
-void voiceSay(const uint8_t* ids, int n) {
-  if (!ok || !enabled || !n) return;
-  for (int i = 0; i < n; i++) xQueueSend(queue, &ids[i], 0);
+void voiceSay(const uint8_t* ids, int n, bool alarm) {
+  if (!ok || !n || (!enabled && !alarm)) return;
+  for (int i = 0; i < n; i++)
+    if (enabled || ids[i] == V_BEEP) xQueueSend(queue, &ids[i], 0);  // voice off: only the beep
 }
 
 bool voiceBusy() { return busy || (queue && uxQueueMessagesWaiting(queue)); }

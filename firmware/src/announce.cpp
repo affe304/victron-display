@@ -105,7 +105,8 @@ void watch(Watch& w, const scr::Dev* d, const uint64_t* macs, int n, bool ready,
   }
   if (step > w.socStep) {
     w.socStep = step;
-    if (!ready) return;
+    static const int AT[4] = {100, 30, 20, 10};
+    if (!ready || (w.alarmLevel && AT[step] <= w.alarmLevel)) return;  // the alarm speaks there
     if (step == 3) o.add(V_WARNING);
     o.add(V_BATTERY_AT);
     number(o, lround(s.soc));
@@ -114,6 +115,35 @@ void watch(Watch& w, const scr::Dev* d, const uint64_t* macs, int n, bool ready,
     static const int LINE[4] = {0, 30, 20, 10};
     if (s.soc >= LINE[w.socStep] + 3) w.socStep = step;  // charged again, 3 % past the line
   }
+}
+
+void socAlarm(Watch& w, const scr::Dev* d, int n, uint32_t now, bool ready, Out& o) {
+  if (!w.alarmLevel) {
+    w.alarmOn = w.alarmAcked = false;
+    return;
+  }
+  scr::Shunt s = scr::shunt(d, n);
+  if (!s.valid) return;  // not heard just now: keep the state
+  if (!w.alarmOn && s.soc < w.alarmLevel) {
+    w.alarmOn = true;
+    w.alarmAcked = false;
+    w.alarmAt = 0;
+  } else if (w.alarmOn && s.soc >= w.alarmLevel + 3) {
+    w.alarmOn = w.alarmAcked = false;
+    return;
+  }
+  if (!w.alarmOn || w.alarmAcked || !ready) return;
+  if (w.alarmAt && now - w.alarmAt < 5 * 60000UL) return;
+  w.alarmAt = now ? now : 1;
+  o.add(V_BEEP);
+  o.add(V_ALARM);
+  o.add(V_BATTERY_AT);
+  number(o, lround(s.soc));
+  o.add(V_PERCENT);
+}
+
+void acknowledge(Watch& w) {
+  if (w.alarmOn) w.alarmAcked = true;
 }
 
 }  // namespace ann

@@ -24,6 +24,11 @@ Se "Det här är inte kontrollerat" längst ner.
   Skärmen provar nyckeln mot det enheten sänder innan den sparas.
 - **Inställningar**: WiFi, NMEA 2000, språk (engelska, svenska eller finska), ljus, dag- eller nattfärger,
   skärmsläckare, vänd skärmen, röst och volym.
+- **Larm vid låg laddnivå**: under nivån som ställs in på SmartShuntens sida i Meny (**Larm under**: av, 10–50 %,
+  20 % som standard) piper skärmen tre gånger och säger "Alarm. Battery at 18 percent", visar en röd list på
+  Översikt och tänds om den var släckt. Larmet upprepas var 5:e minut tills någon trycker på listan (eller på
+  batterisiffran). Det upphör när laddnivån är 3 % över nivån. Pipet hörs även när rösten är avstängd.
+  Via USB-porten ger `b` ett pip, för att prova högtalaren.
 - **Skärmsläckare** ("Skärm av"): efter 1, 2, 5 (standard), 10 eller 30 minuter utan tryck släcks skärmen, eller aldrig.
   Första trycket tänder den bara (trycker inte på något) och visar Översikt. Den tänds också av sig själv vid ett nytt
   larm eller fel, låg laddnivå, eller när motorn börjar ladda.

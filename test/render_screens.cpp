@@ -93,6 +93,9 @@ int main() {
     scr::Dev keep = v[0];
     add("SmartShunt", 0x02, shunt(13.02, -0.4, 78.4)); v[0] = all.back()->d; page(s, ui, v, in, "test/out/01d-overview-idle.ppm");
     add("SmartShunt", 0x02, shunt(13.92, 29.6, 78.4)); v[0] = all.back()->d; page(s, ui, v, in, "test/out/01e-overview-charging.ppm");
+    add("SmartShunt", 0x02, shunt(12.48, -8.2, 17.6)); v[0] = all.back()->d;
+    screen::Info al = in; al.socAlarm = true; page(s, ui, v, al, "test/out/01f-overview-alarm.ppm");
+    al.socAlarmAcked = true; page(s, ui, v, al, "test/out/01g-overview-alarm-silenced.ppm");
     v[0] = keep; ui = screen::Ui(); ui.page = screen::P_HOME;
     page(s, ui, v, in, "test/out/01-overview.ppm");  // back to discharging
   }

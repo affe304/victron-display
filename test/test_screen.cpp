@@ -16,7 +16,7 @@ struct Pack {
 };
 static uint32_t s16(double v, double k) { return (uint16_t)(int16_t)lround(v / k); }
 struct Holder { vble::Decoded dec; Pack p; scr::Dev d; };
-static Holder H[32];
+static Holder H[64];
 static int nh = 0;
 static scr::Dev mk(const char* name, uint8_t rt, const Pack& p, uint32_t age = 1000) {
   Holder& h = H[nh++];
@@ -128,6 +128,33 @@ int main() {
   o = ann::Out(); ann::watch(wq, q, qm, 1, true, o); CHECK(o.n == 0);
   q[0].age = 25000;
   o = ann::Out(); ann::watch(wq, q, qm, 1, true, o); CHECK(o.n == 4 && o.ids[3] == V_NOT_HEARD);
+
+  // the low state of charge alarm at 20 %: beep and words, again after 5 minutes, quiet after a tap,
+  // over only 3 % above the level; the 20 % and 10 % steps are left to it
+  {
+    scr::Dev a[1] = {mk("S", 0x02, shunt(25))};
+    uint64_t am[1] = {1};
+    ann::Watch w;
+    w.alarmLevel = 20;
+    auto run = [&](uint32_t now) { o = ann::Out(); ann::watch(w, a, am, 1, true, o); ann::socAlarm(w, a, 1, now, true, o); };
+    run(1000); CHECK(o.n == 0 && !w.alarmOn);
+    a[0] = mk("S", 0x02, shunt(19.6));
+    run(2000); CHECK(w.alarmOn && o.n == 5 && o.ids[0] == V_BEEP && o.ids[1] == V_ALARM && o.ids[3] == 20);
+    run(3000); CHECK(o.n == 0);                                   // not again at once
+    run(2000 + 5 * 60000); CHECK(o.n == 5 && o.ids[0] == V_BEEP);  // after 5 minutes
+    ann::acknowledge(w);
+    run(2000 + 11 * 60000); CHECK(o.n == 0 && w.alarmOn && w.alarmAcked);  // silenced
+    a[0] = mk("S", 0x02, shunt(9));
+    run(2000 + 12 * 60000); CHECK(o.n == 0);                      // the 10 % step: the alarm's, and silenced
+    a[0] = mk("S", 0x02, shunt(22));
+    run(2000 + 13 * 60000); CHECK(w.alarmOn);                     // under 23 %: still on
+    a[0] = mk("S", 0x02, shunt(23.5));
+    run(2000 + 14 * 60000); CHECK(!w.alarmOn && !w.alarmAcked);
+    a[0] = mk("S", 0x02, shunt(18));
+    run(2000 + 15 * 60000); CHECK(w.alarmOn && o.n > 0 && o.ids[0] == V_BEEP);  // a new alarm
+    w.alarmLevel = 0;
+    run(2000 + 16 * 60000); CHECK(!w.alarmOn && !has(o, V_BEEP));  // switched off
+  }
 
   printf("%d passed, %d failed\n", ok, bad);
   return bad != 0;

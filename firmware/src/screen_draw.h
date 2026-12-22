@@ -50,6 +50,8 @@ struct Info {
   const char* latest = "";    // the newest version on GitHub, "" if not asked yet
   bool newer = false;
   const char* updErr = "";
+  // the low state of charge alarm
+  bool socAlarm = false, socAlarmAcked = false;
 };
 
 // What the screen's buttons ask main.cpp to do
@@ -91,6 +93,7 @@ struct Ui {
   uint8_t volume = 70;  // %
   uint8_t sleepMin = 5; // the screen goes dark after this many minutes without a touch, 0 = never
   uint8_t idleTenths = 10;  // the battery is idle while its current is within ± this, in 0.1 A
+  uint8_t alarmSoc = 20;    // the low state of charge alarm, %; 0 = off
   bool settingsChanged = false;
 };
 

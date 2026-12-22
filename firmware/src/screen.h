@@ -6,7 +6,7 @@ namespace screen {
 
 // the saved settings
 void begin(uint8_t bright, bool flip, bool voice, uint8_t volume, bool night, uint8_t sleepMin,
-           uint8_t idleTenths);
+           uint8_t idleTenths, uint8_t alarmSoc);
 void message(const char* line);  // while starting
 // Call from loop(). Reads the touch screen and redraws twice a second (the pulsing "Engine
 // charging" more often). After ui.sleepMin minutes without a touch the backlight goes off; the

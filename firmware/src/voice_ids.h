@@ -38,4 +38,6 @@
 
 #define VOICE_ENUM(id, text) id,
 enum VoiceId : uint8_t { V_NUM_LAST = 100, VOICE_PHRASES(VOICE_ENUM) V_COUNT };
+constexpr uint8_t V_BEEP = 250;  // not a clip: three short tones, made in voice.cpp (an alarm)
+static_assert(V_COUNT < V_BEEP, "the beep's number must stay free");
 #undef VOICE_ENUM

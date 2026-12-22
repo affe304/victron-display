@@ -1110,7 +1110,11 @@ static void actN2k(bool on) {
 static scr::Dev view[MAX_DEVICES];  // the screen's view of the devices, made in serviceScreen()
 static int viewN = 0;
 
+static ann::Watch annWatch;  // what the voice has said, and the low state of charge alarm
+static uint8_t alarmSoc = 20;
+
 static void actSay() {
+  ann::acknowledge(annWatch);  // a tap on the overview also silences the alarm
   ann::Out o;
   ann::status(view, viewN, o);
   voiceSay(o.ids, o.n);
@@ -1207,7 +1211,7 @@ void setup() {
   if (scr::lang >= scr::LANG_COUNT) scr::lang = scr::LANG_EN;
   screen::begin(prefs.getUChar("bright", 70), prefs.getBool("flip", false), prefs.getBool("voice", true),
                 prefs.getUChar("volume", 70), prefs.getBool("night", false), prefs.getUChar("sleep", 5),
-                prefs.getUChar("idle", 10));
+                prefs.getUChar("idle", 10), alarmSoc = prefs.getUChar("alarmsoc", 20));
   screen::message(scr::tr("Starting"));
   TRACE("screen ok\n");
   voiceBegin();
@@ -1299,6 +1303,10 @@ static void serviceSerial() {
       restartAt = millis() + 500;
     } else if (c == 's') {
       serialStatus();
+    } else if (c == 'b') {  // the alarm's beep, to try the speaker
+      uint8_t b = V_BEEP;
+      voiceSay(&b, 1, true);
+      Serial.println("beep");
     } else if (c == 'w' || c == 'x') {  // w = WiFi on for 30 min, x = off (as on the screen)
       actWifi(c == 'w' ? 1 : 0);
       Serial.printf("WiFi %s\n", c == 'w' ? "on" : "off");
@@ -1349,13 +1357,14 @@ static void serviceScreen() {
   }
   viewN = n;
   // the voice: new faults and a falling state of charge, once each
-  static ann::Watch watch;
   static uint32_t watchAt = 0;
   if (now - watchAt > 1000) {
     watchAt = now;
     ann::Out o;
-    ann::watch(watch, view, macs, n, now > 25000, o);
-    voiceSay(o.ids, o.n);
+    annWatch.alarmLevel = alarmSoc;
+    ann::watch(annWatch, view, macs, n, now > 25000, o);
+    ann::socAlarm(annWatch, view, n, now, now > 25000, o);
+    voiceSay(o.ids, o.n, true);  // the alarm's beep even with the voice off
     // a dark screen lights up for something new: an alarm, a low battery, the engine charging
     static scr::Level wasWorst = scr::L_OK;
     static bool wasCharging = false;
@@ -1421,6 +1430,8 @@ static void serviceScreen() {
   info.latest = up.latest;
   info.newer = up.newer;
   info.updErr = up.err;
+  info.socAlarm = annWatch.alarmOn;
+  info.socAlarmAcked = annWatch.alarmAcked;
 
   static screen::Actions act;
   act.addDevice = actAdd;
@@ -1443,6 +1454,8 @@ static void serviceScreen() {
     prefs.putUChar("lang", scr::lang);
     prefs.putUChar("sleep", u.sleepMin);
     prefs.putUChar("idle", u.idleTenths);
+    prefs.putUChar("alarmsoc", u.alarmSoc);
+    alarmSoc = u.alarmSoc;
     voiceVolume(u.voice, u.volume);
   }
 }

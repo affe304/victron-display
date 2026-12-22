@@ -38,7 +38,7 @@ lgfx::VLWfont fS, fM, fL, fH;
 // Every page registers its buttons while it is drawn; press() looks them up.
 enum Act : uint8_t {
   A_TAB, A_SAY, A_SETTINGS, A_WIFI, A_N2K, A_LANG, A_DIM, A_BRIGHT, A_FLIP, A_THEME, A_VOICE, A_VOL_DN, A_VOL_UP,
-  A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
+  A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_ALARM_DN, A_ALARM_UP, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
   A_KBDEL, A_KBSHIFT, A_KBSYM, A_KBOK, A_UPD_CHECK, A_UPD_INSTALL, A_BACK, A_ADD, A_DEV, A_NEAR, A_KEYCH, A_KEYDEL, A_KEYOK, A_DELETE, A_UP, A_DOWN
 };
 struct Btn { int16_t x, y, w, h; Act act; int16_t arg; };
@@ -190,9 +190,10 @@ void duration(char* out, size_t n, double sec) {
   else snprintf(out, n, "%ld %s %ld h", m / 1440, tr("d"), m % 1440 / 60);
 }
 
-void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, uint32_t ms) {
+void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info& in, uint32_t ms) {
   char t[96], u[64], v[64];
   const int lx = HOME_LX, rx = HOME_RX, base = HOME_BASE;
+  const bool banner = in.socAlarm && !in.socAlarmAcked;  // the alarm's strip covers the bottom lines
   // left: the battery bank's state of charge from the SmartShunt; its voltage, current, whether it
   // charges, discharges or rests, and the time to go
   label(g, lx, 24, tr("Service battery"));
@@ -208,7 +209,7 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, uint32_t m
     }
     if (sh.valid) snprintf(t, sizeof(t), "%ld", lround(sh.soc));
     else snprintf(t, sizeof(t), "–");
-    bigNumber(g, lx, base, t, "%", !sh.valid ? DIM : sh.soc < 15 ? BAD : INK);
+    bigNumber(g, lx, base, t, "%", !sh.valid ? DIM : in.socAlarm || sh.soc < 15 ? BAD : INK);
     const int bw = 180;
     g.fillRoundRect(lx, base + 16, bw, 6, 3, LINE);
     if (sh.valid) {
@@ -221,13 +222,20 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, uint32_t m
       snprintf(t, sizeof(t), "%s · %s", u, v);
       text(g, &fM, lx, base + 32, t, INK, textdatum_t::top_left, 200);
     }
-    if (sh.hasTtg && batMode == BM_DISCHARGING) {  // the SmartShunt only knows it while discharging
+    if (sh.hasTtg && batMode == BM_DISCHARGING && !banner) {  // the SmartShunt only knows it while discharging
       duration(u, sizeof(u), sh.ttg);
       snprintf(t, sizeof(t), tr("%s left"), u);
       text(g, &fM, lx, base + 58, t, INK, textdatum_t::top_left, 200);
     }
-    if (*sh.note) text(g, &fS, lx, base + 86, sh.note, levelColor(sh.level), textdatum_t::top_left, 200);
-    if (ui.voice) reg(0, 0, 240, CH, A_SAY);  // tap the figure: read the status aloud
+    if (banner) {
+    } else if (in.socAlarm) {
+      snprintf(t, sizeof(t), tr("Alarm: under %u %%"), (unsigned)ui.alarmSoc);
+      text(g, &fS, lx, base + 86, t, BAD, textdatum_t::top_left, 200);
+    } else if (*sh.note) {
+      text(g, &fS, lx, base + 86, sh.note, levelColor(sh.level), textdatum_t::top_left, 200);
+    }
+    // tap the figure: read the status aloud, and silence the alarm
+    if (ui.voice || in.socAlarm) reg(0, 0, 240, CH, A_SAY);
   }
 
   g.drawFastVLine(240, 26, CH - 52, LINE);
@@ -270,12 +278,19 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, uint32_t m
   }
   // the starter battery: from the SmartShunt's aux input if it measures it, else what the Orion XS
   // take in (they charge from the starter battery side)
-  bool st = sh.hasStarter || (m.liveUnits && m.hasIn);
+  bool st = (sh.hasStarter || (m.liveUnits && m.hasIn)) && !banner;
   if (st) {
     scr::fmt(u, sizeof(u), true, sh.hasStarter ? sh.starterV : m.inV, 2, "V");
     int uw = width(g, &fM, u);
     text(g, &fS, rx, base + 63, tr("Starter battery"), DIM, textdatum_t::top_left, W - 20 - rx - uw - 10);
     text(g, &fM, W - 20, base + 58, u, INK, textdatum_t::top_right);
+  }
+  // the low state of charge alarm, until a tap silences it
+  if (banner) {
+    g.fillRoundRect(10, CH - 42, W - 20, 36, 10, BAD);
+    snprintf(t, sizeof(t), tr("Battery under %u %% · tap to silence"), (unsigned)ui.alarmSoc);
+    text(g, &fM, W / 2, CH - 23, t, 0xFFFFFFU, textdatum_t::middle_center, W - 44);
+    reg(10, CH - 42, W - 20, 36, A_SAY);
   }
 }
 
@@ -352,7 +367,7 @@ void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n) {
   char t[96];
   scr::Summary s = scr::summary(x);
   int y = 54;
-  const int rh = x.rt == vble::REC_BATTERY_MONITOR ? 34 : 38;  // the SmartShunt has one row more
+  const int rh = x.rt == vble::REC_BATTERY_MONITOR ? 34 : 38;
   auto line = [&](const char* k, const char* v, uint32_t c) {
     text(g, &fS, 22, y + rh / 2 - 8, k, DIM, textdatum_t::top_left);
     text(g, &fM, 160, y + rh / 2 - 10, v, c, textdatum_t::top_left, W - 180);
@@ -361,7 +376,17 @@ void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n) {
   };
   line(tr("Type"), typeName(x.rt), INK);
   line(tr("State"), s.head, levelColor(s.level, INK));
-  if (x.heard != scr::NEVER) {
+  bool shuntPage = x.rt == vble::REC_BATTERY_MONITOR;
+  if (shuntPage) {  // one row less: room for its two settings
+    char ago[32];
+    uint32_t sec = x.heard / 1000;
+    if (x.heard == scr::NEVER) snprintf(ago, sizeof(ago), "%s", tr("Not since start"));
+    else if (sec < 90) snprintf(ago, sizeof(ago), tr("%u s ago"), (unsigned)sec);
+    else snprintf(ago, sizeof(ago), tr("%u min ago"), (unsigned)((sec + 30) / 60));
+    if (x.heard == scr::NEVER) snprintf(t, sizeof(t), "%s", ago);
+    else snprintf(t, sizeof(t), "%d dBm · %s", x.rssi, ago);
+    line(tr("Last heard"), t, x.heard == scr::NEVER ? WARN : INK);
+  } else if (x.heard != scr::NEVER) {
     snprintf(t, sizeof(t), "%d dBm", x.rssi);
     line(tr("Signal"), t, x.rssi < -88 ? WARN : INK);
     uint32_t sec = x.heard / 1000;
@@ -373,13 +398,20 @@ void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n) {
   }
   text(g, &fS, 22, y + 12, s.line, s.level >= scr::L_WARN ? levelColor(s.level) : DIM, textdatum_t::top_left,
        W - 44);
-  if (x.rt == vble::REC_BATTERY_MONITOR) {  // when the overview says the battery is idle
-    y += 34;
+  if (shuntPage) {
+    y += 30;
     hairline(g, y);
-    // idle while the current, either way, is below this
+    // the overview says the battery is idle while the current, either way, is below this
     text(g, &fM, 22, y + 19, tr("Idle below"), INK, textdatum_t::middle_left, 200);
     scr::fmt(t, sizeof(t), true, ui.idleTenths / 10.0, 1, "A");
     stepper(g, 230, y + 3, 32, t, A_IDLE_DN, A_IDLE_UP, 186);
+    y += 38;
+    hairline(g, y);
+    // a beep and the voice under this state of charge
+    text(g, &fM, 22, y + 19, tr("Alarm below"), INK, textdatum_t::middle_left, 200);
+    if (ui.alarmSoc) snprintf(t, sizeof(t), "%u %%", (unsigned)ui.alarmSoc);
+    else snprintf(t, sizeof(t), "%s", tr("Off"));
+    stepper(g, 230, y + 3, 32, t, A_ALARM_DN, A_ALARM_UP, 186);
   }
   g.fillRect(W - 10 - 190, 0, 200, 52, BG);  // Delete in the header, over the end of a long name
   button(g, W - 10 - 186, 8, 186, 38, tr(ui.armed ? "Tap again to delete" : "Delete"), A_DELETE, 0,
@@ -692,7 +724,7 @@ void draw(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in, 
   th = ui.night ? &NIGHT : &DAY;
   g.fillScreen(BG);
   switch (ui.page) {
-    case P_HOME: home(g, ui, d, n, ms); break;
+    case P_HOME: home(g, ui, d, n, in, ms); break;
     default: menu(g, ui, d, n, in); break;
   }
   tabs(g, ui.page, d, n);
@@ -722,7 +754,8 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
   if (!b) return false;
   static const uint8_t LIGHT[] = {5, 10, 20, 35, 50, 70, 100}, VOL[] = {10, 20, 35, 50, 70, 85, 100},
                        SLEEP[] = {1, 2, 5, 10, 30, 0},  // minutes; 0 = never, after 30
-                       IDLE[] = {2, 5, 10, 20, 30, 50, 100};  // 0.1 A
+                       IDLE[] = {2, 5, 10, 20, 30, 50, 100},  // 0.1 A
+                       ALARM[] = {0, 10, 15, 20, 25, 30, 40, 50};  // %, 0 = off
   bool keepMsg = false;
   switch (b->act) {
     case A_TAB:  // Menu always opens on the device list
@@ -730,9 +763,9 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
       ui.view = V_LIST;
       ui.scroll = 0;
       break;
-    case A_SAY:
+    case A_SAY:  // also silences the alarm
       if (a.say) a.say();
-      return false;
+      break;
     case A_SETTINGS: ui.view = V_SETTINGS; break;
     case A_WIFI_OPEN: ui.view = V_WIFI; break;
     case A_WIFI_MODE:
@@ -813,6 +846,8 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
     case A_VOICE: ui.voice = !ui.voice; ui.settingsChanged = true; break;
     case A_VOL_DN: ui.volume = stepTo(ui.volume, -1, VOL, 7); ui.settingsChanged = true; break;
     case A_VOL_UP: ui.volume = stepTo(ui.volume, 1, VOL, 7); ui.settingsChanged = true; break;
+    case A_ALARM_DN: ui.alarmSoc = stepTo(ui.alarmSoc, -1, ALARM, 8); ui.settingsChanged = true; break;
+    case A_ALARM_UP: ui.alarmSoc = stepTo(ui.alarmSoc, 1, ALARM, 8); ui.settingsChanged = true; break;
     case A_IDLE_DN: ui.idleTenths = stepTo(ui.idleTenths, -1, IDLE, 7); ui.settingsChanged = true; break;
     case A_IDLE_UP: ui.idleTenths = stepTo(ui.idleTenths, 1, IDLE, 7); ui.settingsChanged = true; break;
     case A_SLEEP_DN:

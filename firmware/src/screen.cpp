@@ -103,7 +103,8 @@ void apply() {
 }  // namespace
 
 void begin(uint8_t bright, bool flip, bool voice, uint8_t volume, bool night, uint8_t sleepMin,
-           uint8_t idleTenths) {
+           uint8_t idleTenths, uint8_t alarmSoc) {
+  ui.alarmSoc = alarmSoc;
   ui.night = night;
   ui.sleepMin = sleepMin;
   ui.idleTenths = idleTenths ? idleTenths : 10;

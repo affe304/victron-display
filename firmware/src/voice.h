@@ -6,5 +6,6 @@
 bool voiceBegin();   // after the screen, which starts the I2C bus
 bool voiceOk();      // the codec answered
 void voiceVolume(bool on, uint8_t percent);
-void voiceSay(const uint8_t* ids, int n);  // queued; a new status replaces what is waiting
+// Queued. alarm: the beep sounds even when the voice is switched off (the words do not).
+void voiceSay(const uint8_t* ids, int n, bool alarm = false);
 bool voiceBusy();
