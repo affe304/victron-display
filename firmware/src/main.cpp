@@ -45,6 +45,7 @@ using N2kBus = tNMEA2000_twai;
 #include "voice.h"
 #include "announce.h"
 #include "history.h"
+#include "demo.h"
 #include <esp_partition.h>
 #include <time.h>
 
@@ -1095,7 +1096,20 @@ static String defaultName(const Seen& s) {
   return s.recordType == vble::REC_BATTERY_MONITOR && n == 1 ? String(t) : String(t) + " " + n;
 }
 
+// The demo mode: the screen shows made-up devices and history (demo.h). Only the screen: NMEA
+// 2000, the Cerbo, the warnings, the alarm and the history go on with the real devices.
+static bool demoOn = false;
+static scr::Dev demoView[10];
+static int demoN = 0;
+
+static void actDemo(bool on) {
+  demoOn = on;
+  prefs.putBool("demo", on);
+  Serial.printf("Demo %s\n", on ? "on" : "off");
+}
+
 static const char* actAdd(uint64_t mac, const uint8_t key[16]) {
+  if (demoOn) return "End the demo first.";
   Device* d = findDevice(mac);
   if (!d && devices.size() >= MAX_DEVICES) return "The screen handles at most 16 devices.";
   static Seen s;
@@ -1126,7 +1140,7 @@ static const char* actAdd(uint64_t mac, const uint8_t key[16]) {
 }
 
 static void actDelete(int i) {
-  if (i < 0 || i >= (int)devices.size()) return;
+  if (demoOn || i < 0 || i >= (int)devices.size()) return;
   devices.erase(devices.begin() + i);
   saveDevices();
 }
@@ -1172,7 +1186,8 @@ static uint8_t alarmSoc = 20;
 static void actSay() {
   ann::acknowledge(annWatch);  // a tap on the overview also silences the alarm
   ann::Out o;
-  ann::status(view, viewN, o);
+  if (demoOn) ann::status(demoView, demoN, o);  // what the screen shows
+  else ann::status(view, viewN, o);
   voiceSay(o.ids, o.n);
 }
 
@@ -1263,6 +1278,7 @@ void setup() {
   loadConfig();
   TRACE("loadConfig\n");
   wifiMode = prefs.getUChar("wifimode", 0) == 2 ? 2 : 0;
+  demoOn = prefs.getBool("demo", false);
   scr::lang = prefs.getUChar("lang", scr::LANG_EN);
   if (scr::lang >= scr::LANG_COUNT) scr::lang = scr::LANG_EN;
   screen::begin(prefs.getUChar("bright", 70), prefs.getBool("flip", false), prefs.getBool("voice", true),
@@ -1322,7 +1338,8 @@ void setup() {
   Serial.printf("\nVictron Display %s, %u devices\n", FW_VERSION, (unsigned)devices.size());
 }
 
-// Serial console (diagnostics without the web page): n = NMEA 2000 on, o = off, s = status.
+// Serial console (diagnostics without the web page): n = NMEA 2000 on, o = off, s = status,
+// d = demo mode on or off.
 // While NMEA 2000 is on, a status line is also printed every 5 s.
 static void serialStatus() {
   uint32_t now = millis();
@@ -1364,6 +1381,9 @@ static void serviceSerial() {
       uint8_t b = V_BEEP;
       voiceSay(&b, 1, true);
       Serial.println("beep");
+    } else if (c == 'd') {  // the demo mode on or off
+      actDemo(!demoOn);
+      screen::redraw();
     } else if (c == 'w' || c == 'x') {  // w = WiFi on for 30 min, x = off (as on the screen)
       actWifi(c == 'w' ? 1 : 0);
       Serial.printf("WiFi %s\n", c == 'w' ? "on" : "off");
@@ -1506,6 +1526,12 @@ static void serviceScreen() {
   info.histCount = hist::count();
   info.socAlarm = annWatch.alarmOn;
   info.socAlarmAcked = annWatch.alarmAcked;
+  info.demo = demoOn;
+  static uint32_t demoAt = 0;
+  if (demoOn && (now - demoAt >= 500 || !demoN)) {
+    demoAt = now;
+    demoN = demo::devices(now, demoView, 10);
+  }
 
   static screen::Actions act;
   act.addDevice = actAdd;
@@ -1517,7 +1543,9 @@ static void serviceScreen() {
   act.wifiJoin = actWifiJoin;
   act.updCheck = actUpdCheck;
   act.updInstall = actUpdInstall;
-  screen::service(view, n, info, act);
+  act.demo = actDemo;
+  if (demoOn) screen::service(demoView, demoN, info, act);
+  else screen::service(view, n, info, act);
   screen::Ui u;
   if (screen::settingsChanged(u)) {
     prefs.putUChar("bright", u.bright);

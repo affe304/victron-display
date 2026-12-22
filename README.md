@@ -47,6 +47,14 @@ Se "Det här är inte kontrollerat" längst ner.
 - **Skärmsläckare** ("Skärm av"): efter 1, 2, 5 (standard), 10 eller 30 minuter utan tryck släcks skärmen, eller aldrig.
   Första trycket tänder den bara (trycker inte på något) och visar Översikt. Den tänds också av sig själv vid ett nytt
   larm eller fel, låg laddnivå, eller när motorn börjar ladda.
+- **Demoläge** (knappen **Demo** uppe till höger i Inställningar, **Avsluta demo** för att stänga av): skärmen visar
+  påhittade enheter, för att visa den utan båt, till exempel på en mässa. En SmartShunt, två Orion XS, en Orion-Tr,
+  fyra SuperPack NG och två solcellsregulatorer, vars värden går runt på 4 minuter: vid ankar (urladdning), motorn
+  går (pulserar), och solen (SuperPack 3 varnar då för hög temperatur, så man ser hur ett fel ser ut). Historiken
+  visar påhittade 30 dagar med motor varje morgon och sol de flesta dagar. Ett orange **DEMO** står hela tiden
+  ovanför flikarna, och det går inte att lägga till eller ta bort enheter. Bara skärmen visar demon: NMEA 2000,
+  Cerbon, rösten, larmet vid låg laddnivå och den riktiga historiken fortsätter med de riktiga enheterna. Demoläget
+  är kvar efter omstart. Via USB-porten slår `d` på och av det.
 - Utseendet är ljust och enkelt, i nordisk stil: varmvit botten, en blå färg, tunna linjer. Nattläget är samma sak i mörkt.
 
 ## Rösten (engelska, även när skärmen är på svenska eller finska)
@@ -91,7 +99,8 @@ Höj numret för att skärmarna ska se en ny version.
 
 ## Felsöka
 Kortets USB-port är också en seriell port (115200). Där skrivs start och krascher ut, och man kan skicka
-`s` (status), `w` (WiFi på i 30 minuter), `x` (WiFi av), `n`/`o` (NMEA 2000 på/av, startar om).
+`s` (status), `w` (WiFi på i 30 minuter), `x` (WiFi av), `n`/`o` (NMEA 2000 på/av, startar om), `d` (demoläge på/av),
+`b` (ett pip).
 `pio run -e fnk0104s_debug` bygger en version som skriver ut varje steg i starten.
 
 ## Bygga

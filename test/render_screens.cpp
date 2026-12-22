@@ -7,6 +7,8 @@
 #include <LovyanGFX.hpp>
 #include "screen_draw.h"
 #include "history.h"
+#include "demo.h"
+#include <chrono>
 
 struct Pack {  // little endian bit fields, LSB first, like Victron's records
   uint8_t b[16] = {};
@@ -243,6 +245,43 @@ int main() {
       // the solar charger removed while its page is open: back to the overview
       ui.page = screen::P_SOLAR; page(s, ui, v, h, "test/out/50-solar-removed.ppm");
       scr::lang = scr::LANG_EN;
+    }
+    // the demo mode: made-up devices at three moments of its round, and its history
+    {
+      screen::Info dm = in;
+      dm.demo = true; dm.unixNow = 1766415600;  // 22 Dec 2025, 16:00 Swedish time
+      dm.socAlarm = false;
+      static scr::Dev dv[10];
+      auto at = [&](uint32_t ms) { int k = demo::devices(ms, dv, 10); return std::vector<scr::Dev>(dv, dv + k); };
+      ui = screen::Ui(); scr::lang = scr::LANG_EN;
+      std::vector<scr::Dev> d1 = at(40000);
+      ui.page = screen::P_HOME; page(s, ui, d1, dm, "test/out/60-demo-anchor.ppm");
+      std::vector<scr::Dev> d2 = at(130000);
+      page(s, ui, d2, dm, "test/out/61-demo-engine.ppm");
+      std::vector<scr::Dev> d3 = at(200000);
+      page(s, ui, d3, dm, "test/out/62-demo-sun.ppm");
+      ui.page = screen::P_SOLAR; page(s, ui, d3, dm, "test/out/63-demo-solar.ppm");
+      ui.page = screen::P_MENU; ui.view = screen::V_LIST; page(s, ui, d3, dm, "test/out/64-demo-devices.ppm");
+      ui.scroll = 4; page(s, ui, d3, dm, "test/out/65-demo-devices-more.ppm"); ui.scroll = 0;
+      ui.view = screen::V_DEVICE; ui.sel = 6; page(s, ui, d3, dm, "test/out/66-demo-battery3.ppm");
+      ui.view = screen::V_SETTINGS; page(s, ui, d3, dm, "test/out/67-demo-settings.ppm");
+      screen::Info off = dm; off.demo = false;
+      page(s, ui, v, off, "test/out/68-settings-demo-off.ppm");
+      ui.page = screen::P_HIST; ui.view = screen::V_LIST;
+      const char* qn[5] = {"soc", "v", "a", "engine", "solar"};
+      char f[64];
+      for (int q = 0; q < 5; q++) {
+        ui.histQ = q; ui.histRange = 0;
+        auto t0 = std::chrono::steady_clock::now();
+        snprintf(f, sizeof(f), "test/out/7%d-demo-history-%s-24h.ppm", q, qn[q]); page(s, ui, d3, dm, f);
+        if (q == 0) printf("  (24 h: %.1f ms)\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+      }
+      ui.histQ = 0; ui.histRange = 1; page(s, ui, d3, dm, "test/out/75-demo-history-soc-7d.ppm");
+      auto t0 = std::chrono::steady_clock::now();
+      ui.histRange = 2; page(s, ui, d3, dm, "test/out/76-demo-history-soc-30d.ppm");
+      printf("  (30 d: %.1f ms)\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+      ui.histQ = 2; ui.histRange = 1; page(s, ui, d3, dm, "test/out/77-demo-history-a-7d.ppm");
+      dm.unixNow = 0; ui.histQ = 4; ui.histRange = 0; page(s, ui, d3, dm, "test/out/78-demo-history-solar-noclock.ppm");
     }
     screen::Info e = in; ui.histQ = 0; ui.histRange = 0;
     Mem empty; hist::begin(&empty); e.histCount = 0; page(s, ui, v, e, "test/out/35-history-empty-sv.ppm");

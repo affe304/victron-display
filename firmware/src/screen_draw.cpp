@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "fonts.h"
+#include "demo.h"
 
 namespace screen {
 namespace {
@@ -39,7 +40,7 @@ lgfx::VLWfont fS, fM, fL, fH;
 // Every page registers its buttons while it is drawn; press() looks them up.
 enum Act : uint8_t {
   A_TAB, A_SAY, A_SETTINGS, A_WIFI, A_N2K, A_LANG, A_DIM, A_BRIGHT, A_FLIP, A_THEME, A_VOICE, A_VOL_DN, A_VOL_UP,
-  A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_ALARM_DN, A_ALARM_UP, A_HIST_Q, A_HIST_RANGE, A_SOLAR_GRAPH, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
+  A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_ALARM_DN, A_ALARM_UP, A_HIST_Q, A_HIST_RANGE, A_SOLAR_GRAPH, A_DEMO, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
   A_KBDEL, A_KBSHIFT, A_KBSYM, A_KBOK, A_UPD_CHECK, A_UPD_INSTALL, A_BACK, A_ADD, A_DEV, A_NEAR, A_KEYCH, A_KEYDEL, A_KEYOK, A_DELETE, A_UP, A_DOWN
 };
 struct Btn { int16_t x, y, w, h; Act act; int16_t arg; };
@@ -126,12 +127,14 @@ void button(lgfx::LovyanGFX& g, int x, int y, int w, int h, const char* lbl, Act
 // unit if it is wider (100 %, 1240 W), so it never runs into the line in the middle.
 void bigNumber(lgfx::LovyanGFX& g, int x, int y, const char* num, const char* unit, uint32_t col, int maxW = 206) {
   int wn = width(g, &fH, num), wu = width(g, &fL, unit);
+  const lgfx::IFont* fu = &fL;
+  if (wn + 4 + wu > maxW) fu = &fM, wu = width(g, &fM, unit);  // first a smaller unit, then a narrower figure
   float k = 1;
   if (wn + 4 + wu > maxW) k = (float)(maxW - 4 - wu) / wn, k = k < 0.6f ? 0.6f : k;
   g.setTextSize(k);
   text(g, &fH, x - 4, y, num, col, textdatum_t::baseline_left);
   g.setTextSize(1);
-  text(g, &fL, x + (int)(wn * k) + 4, y, unit, DIM, textdatum_t::baseline_left);
+  text(g, fu, x + (int)(wn * k) + 4, y, unit, DIM, textdatum_t::baseline_left);
 }
 
 void hairline(lgfx::LovyanGFX& g, int y, int x0 = 20, int x1 = W - 20) { g.drawFastHLine(x0, y, x1 - x0, LINE); }
@@ -167,6 +170,7 @@ scr::Level worst(const scr::Dev* d, int n) {
 
 const int HOME_LX = 30, HOME_RX = 270, HOME_BASE = 162;
 bool homePulse = false;  // the engine charges: "Engine charging" pulses
+bool demoNow = false;    // the demo mode: no adding or deleting devices
 
 // "Engine charging" and its dot, brightening and fading once every 1.6 s
 void enginePulse(lgfx::LovyanGFX& g, uint32_t ms, bool on) {
@@ -294,8 +298,8 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
   if (st) {
     scr::fmt(u, sizeof(u), true, sh.hasStarter ? sh.starterV : m.inV, 2, "V");
     int uw = width(g, &fM, u);
-    text(g, &fS, rx, base + 63, tr("Starter battery"), DIM, textdatum_t::top_left, W - 20 - rx - uw - 10);
-    text(g, &fM, W - 20, base + 58, u, INK, textdatum_t::top_right);
+    text(g, &fS, rx, base + 63, tr("Starter battery"), DIM, textdatum_t::top_left, W - 16 - rx - uw - 8);
+    text(g, &fM, W - 16, base + 58, u, INK, textdatum_t::top_right);
   }
   // the low state of charge alarm, until a tap silences it
   if (banner) {
@@ -309,7 +313,7 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
 // ------------------------------------------------------------- history ----
 
 hist::Series hs;  // what the history page draws; made again when something changed
-struct HistKey { uint8_t q = 255, range = 255; int cols = 0; uint32_t count = 0, slot = 0; } histKey;
+struct HistKey { uint8_t q = 255, range = 255; int cols = 0; uint32_t count = 0, slot = 0; bool demo = false; } histKey;
 const uint32_t RANGE_S[3] = {24 * 3600, 7 * 24 * 3600, 30 * 24 * 3600};
 
 // A round step for the scale of a graph
@@ -329,9 +333,10 @@ bool graph(lgfx::LovyanGFX& g, uint8_t q, uint8_t range, int x0, int x1, int y0,
   // made again for another choice, a new record, or every 5 minutes as time goes by
   uint32_t slot = in.unixNow / hist::PERIOD_S;
   if (histKey.q != q || histKey.range != range || histKey.cols != cols || histKey.count != in.histCount ||
-      histKey.slot != slot) {
-    hist::series((hist::Qty)q, rangeS, in.unixNow, cols, hs);
-    histKey = {q, range, cols, in.histCount, slot};
+      histKey.slot != slot || histKey.demo != in.demo) {
+    if (in.demo) demo::series((hist::Qty)q, rangeS, in.unixNow, cols, hs);
+    else hist::series((hist::Qty)q, rangeS, in.unixNow, cols, hs);
+    histKey = {q, range, cols, in.histCount, slot, in.demo};
   }
   if (!hs.any) return false;
   // the scale
@@ -575,7 +580,7 @@ void dot(lgfx::LovyanGFX& g, int x, int y, scr::Level l) {
 void menuList(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n) {
   const int bs = 156, ba = 128, xs = W - 10 - bs, xa = xs - 8 - ba;
   button(g, xs, 8, bs, 38, tr("Settings"), A_SETTINGS);
-  button(g, xa, 8, ba, 38, tr("+ Add"), A_ADD, 0, B_MAIN);
+  button(g, xa, 8, ba, 38, tr("+ Add"), A_ADD, 0, B_MAIN, nullptr, !demoNow);
   const int top = 54, rowH = 53, rows = (CH - top) / rowH;
   listArrows(g, ui, n, rows, xa - 8 - 92);
   if (n <= rows) text(g, &fM, 22, 27, tr("Devices"), INK, textdatum_t::middle_left, xa - 40);
@@ -659,6 +664,7 @@ void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n) {
     else snprintf(t, sizeof(t), "%s", tr("Off"));
     stepper(g, 230, y + 3, 32, t, A_ALARM_DN, A_ALARM_UP, 186);
   }
+  if (demoNow) return;  // a made-up device cannot be deleted
   g.fillRect(W - 10 - 190, 0, 200, 52, BG);  // Delete in the header, over the end of a long name
   button(g, W - 10 - 186, 8, 186, 38, tr(ui.armed ? "Tap again to delete" : "Delete"), A_DELETE, 0,
          ui.armed ? B_MAIN : B_DANGER);
@@ -667,6 +673,11 @@ void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n) {
 void menuSettings(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   char t[96], v[32];
   header(g, tr("Settings"));
+  // the demo mode: made-up devices and history, to show the display without a boat
+  const char* dl = tr(in.demo ? "End demo" : "Demo");
+  int dw = width(g, &fM, dl) + 28;
+  g.fillRect(W - 14 - dw, 0, dw + 14, 52, BG);
+  button(g, W - 10 - dw, 8, dw, 38, dl, A_DEMO, 0, in.demo ? B_MAIN : B_SOFT);
   hairline(g, 54);
   // WiFi: everything about it is in its own menu
   int y = 54;
@@ -929,7 +940,7 @@ void menu(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in) 
   }
 }
 
-void tabs(lgfx::LovyanGFX& g, Page p, const scr::Dev* d, int n, bool sun) {
+void tabs(lgfx::LovyanGFX& g, Page p, const scr::Dev* d, int n, bool sun, bool demo) {
   Page P[4];
   const char* L[4];
   int k = 0;
@@ -946,11 +957,12 @@ void tabs(lgfx::LovyanGFX& g, Page p, const scr::Dev* d, int n, bool sun) {
     bool on = P[i] == p;
     const lgfx::IFont* f = wl <= tw - 10 ? &fM : &fS;
     if (f == &fS) wl = width(g, f, L[i]);
-    text(g, f, x + tw / 2, CH + TAB_H / 2, L[i], on ? INK : DIM, textdatum_t::middle_center, tw - 8);
+    const int ty = CH + TAB_H / 2 + (demo ? 4 : 0);  // the demo's sign above
+    text(g, f, x + tw / 2, ty, L[i], on ? INK : DIM, textdatum_t::middle_center, tw - 8);
     if (wl > tw - 8) wl = tw - 8;
-    if (on) g.fillRoundRect(x + tw / 2 - wl / 2, CH + TAB_H - 10, wl, 3, 1, ACC);
+    if (on) g.fillRoundRect(x + tw / 2 - wl / 2, CH + TAB_H - (demo ? 7 : 10), wl, 3, 1, ACC);
     if (P[i] == P_MENU) dot(g, x + tw / 2 + wl / 2 + 12 > x + tw - 6 ? x + tw - 8 : x + tw / 2 + wl / 2 + 12,
-                            CH + TAB_H / 2 - 6, bad);
+                            ty - 6, bad);
     reg(x, CH, tw, TAB_H, A_TAB, P[i]);
   }
 }
@@ -980,6 +992,7 @@ void draw(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in, 
   th = ui.night ? &NIGHT : &DAY;
   g.fillScreen(BG);
   // the solar page and graph are there only while a solar charger is added
+  demoNow = in.demo;
   bool sun = false;
   for (int i = 0; i < n && !sun; i++) sun = d[i].rt == vble::REC_SOLAR;
   if (!sun && ui.page == P_SOLAR) ui.page = P_HOME;
@@ -990,7 +1003,13 @@ void draw(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in, 
     case P_HIST: history(g, ui, in, sun); break;
     default: menu(g, ui, d, n, in); break;
   }
-  tabs(g, ui.page, d, n, sun);
+  tabs(g, ui.page, d, n, sun, in.demo);
+  if (in.demo) {  // never mistaken for the real boat: DEMO at the top of the tabs
+    const char* dm = "DEMO";
+    int w = width(g, &fS, dm) + 18;
+    g.fillRoundRect(W / 2 - w / 2, CH + 2, w, 17, 8, WARN);
+    text(g, &fS, W / 2, CH + 11, dm, BG, textdatum_t::middle_center);
+  }
 }
 
 bool pulsing() { return homePulse; }
@@ -1092,6 +1111,10 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
       keepMsg = true;
       break;
     }
+    case A_DEMO:  // on: straight to the overview to see it
+      if (a.demo) a.demo(!in.demo);
+      if (!in.demo) ui.page = P_HOME, ui.view = V_LIST, ui.scroll = 0;
+      break;
     case A_N2K:
       if (a.n2k) a.n2k(!in.n2kOn);
       snprintf(ui.msg, sizeof(ui.msg), "%s", tr("Restarting …"));

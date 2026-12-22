@@ -6,6 +6,7 @@
 
 #include "announce.h"
 #include "screen_model.h"
+#include "demo.h"
 
 static int bad = 0, ok = 0;
 #define CHECK(x) do { if (x) ok++; else { bad++; printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
@@ -86,6 +87,28 @@ int main() {
   d[2].age = scr::NEVER;
   m = scr::motor(d, 4);
   CHECK(m.liveUnits == 1 && m.level == scr::L_WARN && strstr(m.problem, "X2"));
+
+  // the demo: made-up devices that the screen's own code reads like real ones
+  {
+    static scr::Dev dv[10];
+    int k = demo::devices(40000, dv, 10);  // at anchor
+    scr::Shunt sh = scr::shunt(dv, k);
+    scr::Motor mo = scr::motor(dv, k);
+    CHECK(k == 10 && sh.found && sh.valid && sh.hasA && sh.amps < -1 && sh.hasTtg && sh.hasStarter && mo.engineOff);
+    demo::devices(130000, dv, 10);  // the engine running
+    mo = scr::motor(dv, k);
+    sh = scr::shunt(dv, k);
+    CHECK(mo.charging && mo.liveUnits == 2 && mo.amps > 40 && sh.amps > 20 && !mo.engineOff);
+    demo::devices(200000, dv, 10);  // the sun, and a warning from SuperPack 3
+    scr::Solar so = scr::solar(dv, k);
+    CHECK(so.liveUnits == 2 && so.watts > 200 && so.charging && scr::summary(dv[6]).level == scr::L_WARN);
+    CHECK(scr::summary(dv[4]).level == scr::L_OK && scr::summary(dv[3]).level <= scr::L_INFO);
+    static hist::Series hs;
+    demo::series(hist::Q_SOC, 7 * 86400, 1766415600, 400, hs);
+    CHECK(hs.any && hs.socMin > 20 && hs.socMax <= 100 && hs.socMax - hs.socMin > 20);
+    demo::series(hist::Q_ENG, 86400, 0, 400, hs);
+    CHECK(hs.any && hs.engS == 5400 && hs.engPeak > 55);
+  }
 
   // the solar chargers together
   {

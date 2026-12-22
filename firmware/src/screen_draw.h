@@ -56,6 +56,8 @@ struct Info {
   // the history: the clock (0 = not known) and how many records there are
   uint32_t unixNow = 0;
   uint32_t histCount = 0;
+  // the demo mode: the devices given are made up, and so is the history
+  bool demo = false;
 };
 
 // What the screen's buttons ask main.cpp to do
@@ -69,6 +71,7 @@ struct Actions {
   const char* (*wifiJoin)(const char* ssid, const char* pass) = nullptr;  // nullptr = ok, else an error
   const char* (*updCheck)() = nullptr;   // ask GitHub (restarts); nullptr = ok, else an error
   const char* (*updInstall)() = nullptr; // install the newer version (restarts)
+  void (*demo)(bool on) = nullptr;       // the demo mode on or off
 };
 
 // The overview, the history, and everything else under Menu. The solar page (between the
