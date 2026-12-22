@@ -10,8 +10,8 @@ Se "Det här är inte kontrollerat" längst ner.
 ## Skärmen
 - **Översikt**: servicebatteriets laddnivå (SoC) från SmartShunt med spänning och ström under, om det laddas (grönt),
   laddas ur (gult) eller vilar (grått), och hur länge det räcker (TTG, bara när det laddas ur).
-  **Startbatteriet** visas nere till höger: från SmartShuntens aux-ingång om den är inställd på startbatteri
-  (den finns i instant readout), annars vad Orion XS mäter på ingången. Batteriet
+  **Startbatteriet** visas nere till höger, bara när SmartShuntens aux-ingång är inställd på startbatteri
+  (värdet finns i instant readout). Annars syns ingen rad för startbatteriet. Batteriet
   "vilar" när strömmen åt något håll är under tröskeln, 1,0 A som standard. Den ställs in på SmartShuntens sida i
   Meny (Vila under: 0,2 till 10 A). Det krävs 70 % av tröskeln för att gå tillbaka till vila, så ordet inte fladdrar.
   Och **motorladdning**:
@@ -23,7 +23,7 @@ Se "Det här är inte kontrollerat" längst ner.
   effekt; tryck på grafen för att öppna den stort under Historik. Är en regulator tyst eller har fel står det under.
   Tas den sista regulatorn bort försvinner fliken och knappen Sol under Historik.
 - **Historik** (fliken före Meny), som Victrons VRM: välj **SoC**, **V** (servicebatteriet, och
-  startbatteriet i grått), **A** (laddning grönt, urladdning brunt), **Motor** (Orion XS) eller **Sol** (när en
+  startbatteriet i grått när SmartShunten mäter det), **A** (laddning grönt, urladdning brunt), **Motor** (Orion XS) eller **Sol** (när en
   regulator finns), över **24 h**,
   **7 d** eller **30 d**. Ljusgrön bakgrund där motorn laddade. Under grafen: lägst och högst, eller laddade och
   förbrukade Ah och de högsta strömmarna för perioden. Var 5:e minut sparas medelvärdet av varje sekund, och för

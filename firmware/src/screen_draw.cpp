@@ -292,11 +292,9 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
     snprintf(v, sizeof(v), tr("%d units: %s"), m.unitN, t);
     text(g, &fS, rx, base + 40, v, DIM, textdatum_t::top_left, 190);
   }
-  // the starter battery: from the SmartShunt's aux input if it measures it, else what the Orion XS
-  // take in (they charge from the starter battery side)
-  bool st = (sh.hasStarter || (m.liveUnits && m.hasIn)) && !banner;
-  if (st) {
-    scr::fmt(u, sizeof(u), true, sh.hasStarter ? sh.starterV : m.inV, 2, "V");
+  // the starter battery: only when the SmartShunt's aux input measures it
+  if (sh.hasStarter && !banner) {
+    scr::fmt(u, sizeof(u), true, sh.starterV, 2, "V");
     int uw = width(g, &fM, u);
     text(g, &fS, rx, base + 63, tr("Starter battery"), DIM, textdatum_t::top_left, W - 16 - rx - uw - 8);
     text(g, &fM, W - 16, base + 58, u, INK, textdatum_t::top_right);
@@ -465,7 +463,11 @@ void history(lgfx::LovyanGFX& g, const Ui& ui, const Info& in, bool sun) {
     case hist::Q_V:
       scr::fmt(u, sizeof(u), true, hs.min, 2, "V");
       scr::fmt(v, sizeof(v), true, hs.max, 2, "V");
-      snprintf(t, sizeof(t), tr("%s to %s · grey: starter battery"), u, v);
+      {
+        bool start = false;  // the grey line only when the SmartShunt measured the starter battery
+        for (int i = 0; i < hs.cols && !start; i++) start = hs.has2[i];
+        snprintf(t, sizeof(t), start ? tr("%s to %s · grey: starter battery") : "%s – %s", u, v);
+      }
       break;
     case hist::Q_A: {
       char p1[24], p2[24];

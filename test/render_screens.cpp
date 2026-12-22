@@ -142,6 +142,10 @@ int main() {
     scr::Dev keep = v[0];
     add("SmartShunt", 0x02, shunt(13.02, -0.4, 78.4)); v[0] = all.back()->d; page(s, ui, v, in, "test/out/01d-overview-idle.ppm");
     add("SmartShunt", 0x02, shunt(13.92, 29.6, 78.4)); v[0] = all.back()->d; page(s, ui, v, in, "test/out/01e-overview-charging.ppm");
+    {  // the SmartShunt's aux input measures something else (here: nothing): no starter battery line
+      Pack p = shunt(13.92, 29.6, 78.4); p.b[8] |= 3;  // aux mode 3, bits 64-65
+      add("SmartShunt", 0x02, p); v[0] = all.back()->d; page(s, ui, v, in, "test/out/01h-overview-no-starter.ppm");
+    }
     add("SmartShunt", 0x02, shunt(12.48, -8.2, 17.6)); v[0] = all.back()->d;
     screen::Info al = in; al.socAlarm = true; page(s, ui, v, al, "test/out/01f-overview-alarm.ppm");
     al.socAlarmAcked = true; page(s, ui, v, al, "test/out/01g-overview-alarm-silenced.ppm");

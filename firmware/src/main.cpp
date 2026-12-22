@@ -1448,7 +1448,7 @@ static void serviceScreen() {
       scr::Motor mo = scr::motor(view, n);
       float soc = sh.valid ? (float)sh.soc : NAN, v = sh.hasV ? (float)sh.volts : NAN, a = sh.hasA ? (float)sh.amps : NAN;
       float eng = mo.liveUnits ? (mo.hasA && !mo.engineOff ? (float)mo.amps : 0.0f) : NAN;
-      float start = sh.hasStarter ? (float)sh.starterV : mo.liveUnits && mo.hasIn ? (float)mo.inV : NAN;
+      float start = sh.hasStarter ? (float)sh.starterV : NAN;  // only from the SmartShunt's aux input
       float pv = NAN;  // all solar chargers together, W
       for (int i = 0; i < n; i++) {
         double w;
