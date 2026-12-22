@@ -38,13 +38,15 @@ Se "Det här är inte kontrollerat" längst ner.
 Klippen är inspelade i förväg med Kokoro (rösten af_heart) och ligger i firmwaren, så det behövs inget internet.
 
 ## WiFi
-WiFi är **av** som standard, eftersom det drar ström. Under Inställningar finns knappen WiFi:
-**Slå på** (på i 30 minuter, och längre så länge en telefon är ansluten eller webbsidan är öppen), **Alltid på**
-(behövs för Cerbon, och då letar skärmen efter uppdateringar vid varje start) och **Av**.
-Första gången, när inga enheter är tillagda, är WiFi på i 30 minuter av sig själv.
-
-När WiFi är på: anslut telefonen till **Victron-Display**, lösenord **victron123**, och öppna
-http://192.168.4.1. Där går det att lägga till enheter från skärmdumpar av VictronConnect, som i bryggan.
+WiFi är **av** som standard, eftersom det drar ström. Allt om WiFi finns i en egen meny: Meny → Inställningar → **WiFi**.
+- **Av / På 30 min / Alltid på**. På 30 minuter förlängs så länge en telefon är ansluten eller webbsidan är öppen.
+  Alltid på behövs för Cerbon. Första gången, när inga enheter är tillagda, är WiFi på i 30 minuter av sig själv.
+- **Internet**: Välj → skärmen söker nätverk → tryck på ett → skriv lösenordet på skärmens tangentbord
+  (123 för siffror och tecken, ↑ för en stor bokstav) → OK. Skärmen ansluter direkt, utan omstart.
+- **Eget nät**: Victron-Display, lösenord victron123, http://192.168.4.1. Där finns webbsidan, där man också kan lägga
+  till enheter från skärmdumpar av VictronConnect, som i bryggan.
+- **Version**: Sök frågar GitHub efter en ny version, Installera hämtar den. Skärmen startar om för båda och visar
+  sedan WiFi-menyn med svaret.
 
 ## Koppla
 CAN-kort (SN65HVD230) för NMEA 2000: **CTX till GPIO21, CRX till GPIO14**, 3V3 och GND.
@@ -60,9 +62,9 @@ Första gången: öppna https://espressif.github.io/esptool-js/ i Chrome, anslut
 ## Uppdatera (OTA)
 Varje push till main bygger firmware på GitHub och lägger ut en release med numret i `firmware/src/fw_version.h`.
 Höj numret för att skärmarna ska se en ny version.
-- **Från GitHub**: på skärmens webbsida, Inställningar: anslut skärmen till ett WiFi med internet. Under
-  Uppdatera skärmen: Sök efter uppdatering, sedan Installera. Skärmen startar om för det (GitHub behöver minnet
-  som Bluetooth använder) och slår på WiFi igen efteråt, även om WiFi bara var påslaget en stund.
+- **Från GitHub**: på skärmen under WiFi → Version (se ovan), eller på webbsidan under Uppdatera skärmen. Skärmen
+  måste vara ansluten till ett nät med internet. Den startar om för att fråga GitHub (GitHub behöver minnet som
+  Bluetooth använder) och slår på WiFi igen efteråt, även om WiFi bara var påslaget en stund.
   Med WiFi **Alltid på** letar den efter en ny version vid varje start.
 - **Från en fil**: samma ställe, Eller installera från en fil: `victron-display-fnk0104s-update.bin`. Fungerar
   utan internet, t.ex. från telefonen på skärmens eget nät.
@@ -89,4 +91,4 @@ Kortets USB-port är också en seriell port (115200). Där skrivs start och kras
   under Inställningar.
 - GPIO21 och 14 för CAN-kortet: tagna från 2,8"-kortets IO-kontakt.
 - Felkoderna E-Bnn antas vara samma nummer som batteriet skickar. Larmens ordning (W/A-B01 till B09) följer bryggan.
-- Uppdatering från GitHub och från fil är inte provad på kortet än.
+- Uppdatering från GitHub och från fil, och WiFi-menyn (sök, lösenord, anslut), är inte provade på kortet än.

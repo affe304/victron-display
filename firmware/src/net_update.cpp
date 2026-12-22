@@ -40,12 +40,24 @@ static uint8_t readMode() {
   return m;
 }
 
-bool pending() {
+uint8_t pending() {
   Preferences p;
   p.begin("netupd", true);
   uint8_t m = p.getUChar("mode", MODE_NORMAL);
   p.end();
-  return m != MODE_NORMAL;
+  return m;
+}
+
+State state() {
+  std::lock_guard<std::mutex> g(lock);
+  State s;
+  s.inet = inet;
+  if (checked) {
+    snprintf(s.latest, sizeof(s.latest), "%s", latest.c_str());
+    s.newer = compareVersions(latest.c_str(), FW_VERSION) > 0;
+  }
+  snprintf(s.err, sizeof(s.err), "%s", error.c_str());
+  return s;
 }
 
 static void writeMode(uint8_t m) {

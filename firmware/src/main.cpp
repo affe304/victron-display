@@ -23,6 +23,7 @@
 #include <esp_wifi.h>
 #include <WiFiUdp.h>
 
+#include <algorithm>
 #include <mutex>
 #include <vector>
 
@@ -1111,6 +1112,84 @@ static void actSay() {
   voiceSay(o.ids, o.n);
 }
 
+// ---------------------------------------------------- the WiFi menu ----
+
+static screen::WifiNet nets[16];
+static int netsN = 0;
+static bool scanWanted = false, scanning = false;
+
+static void actWifiScan() {
+  scanWanted = true;
+  if (!wifiWanted(millis())) actWifi(1);  // a search needs WiFi: on for a while
+}
+
+// Runs the search the screen asked for, and collects what it found, strongest first
+static void serviceScan() {
+  if (scanWanted && wifiRunning && WiFi.scanComplete() != WIFI_SCAN_RUNNING) {
+    WiFi.scanDelete();
+    scanning = WiFi.scanNetworks(true) == WIFI_SCAN_RUNNING;
+    scanWanted = false;
+  }
+  if (!scanning) return;
+  int r = WiFi.scanComplete();
+  if (r == WIFI_SCAN_RUNNING) return;
+  scanning = false;
+  netsN = 0;
+  for (int i = 0; i < r; i++) {
+    String ssid = WiFi.SSID(i);
+    if (ssid.isEmpty() || ssid.length() > 32) continue;
+    int k = 0;
+    while (k < netsN && strcmp(nets[k].ssid, ssid.c_str())) k++;
+    int8_t rssi = (int8_t)WiFi.RSSI(i);
+    if (k < netsN) {  // the same network twice: keep the stronger
+      if (rssi > nets[k].rssi) nets[k].rssi = rssi;
+      continue;
+    }
+    if (netsN == 16) {
+      if (rssi <= nets[15].rssi) continue;
+      k = 15;
+    } else {
+      k = netsN++;
+    }
+    snprintf(nets[k].ssid, sizeof(nets[k].ssid), "%s", ssid.c_str());
+    nets[k].rssi = rssi;
+    nets[k].open = WiFi.encryptionType(i) == WIFI_AUTH_OPEN;
+  }
+  if (r >= 0) WiFi.scanDelete();
+  std::sort(nets, nets + netsN, [](const screen::WifiNet& a, const screen::WifiNet& b) { return a.rssi > b.rssi; });
+}
+
+static const char* actWifiJoin(const char* ssid, const char* pass) {
+  size_t sl = strlen(ssid), pl = strlen(pass);
+  if (!sl || sl > 32) return "Choose a network.";
+  if (pl && (pl < 8 || pl > 63)) return "The WiFi password must have 8-63 characters.";
+  prefs.putString("ssid", ssid);
+  prefs.putString("pass", pass);
+  wifiSsid = ssid;
+  wifiPass = pass;
+  uint32_t now = millis();
+  if (wifiRunning) {  // try the new network now
+    WiFi.disconnect();
+    WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
+    staRetryAt = now;
+    staLostAt = now | 1;
+  } else if (!wifiWanted(now)) {
+    actWifi(1);  // on for a while; wifiStart() joins the network
+  }
+  return nullptr;
+}
+
+static const char* actUpdCheck() {
+  if (wifiSsid.isEmpty()) return "Choose a network with internet first.";
+  netupd::checkNow();  // restarts in a moment
+  return nullptr;
+}
+
+static const char* actUpdInstall() {
+  if (!netupd::install()) return "No newer version is known. Check for updates first.";
+  return nullptr;
+}
+
 void setup() {
   Serial.begin(115200);
 #ifdef BOOT_TRACE
@@ -1150,10 +1229,11 @@ void setup() {
   // The web page asked to check for or install an update, and the display restarted for it. WiFi
   // may have been on only for a while, so it is switched on again, first on the home network
   // alone (it must reach GitHub), then also as our own network so the page can be opened again.
-  bool upd = netupd::pending();
+  uint8_t upd = netupd::pending();
   if (upd && wifiSsid.length()) {
     updateBoot = true;
     wifiUntil = (millis() + WIFI_TEMP_MS) | 1;
+    screen::message(scr::tr(upd == 2 ? "Installing update. Do not switch off." : "Checking for update …"));
   }
   if (wifiWanted(millis())) {
     wifiStart();
@@ -1167,6 +1247,7 @@ void setup() {
   } else if (upd) {
     netupd::atStart(0);  // no home network to use: clears the request and says why
   }
+  if (upd) screen::showWifi();  // the answer, or why it failed (an install that worked restarted)
   NimBLEDevice::init("");
   TRACE("ble init\n");
   bleUp = true;
@@ -1325,12 +1406,28 @@ static void serviceScreen() {
   info.near = near;
   info.nearN = nn;
 
+  serviceScan();
+  info.staWanted = wifiSsid.length() > 0;
+  info.nets = nets;
+  info.netsN = netsN;
+  info.scanning = scanning || scanWanted;
+  static netupd::State up;
+  up = netupd::state();
+  info.inet = up.inet;
+  info.latest = up.latest;
+  info.newer = up.newer;
+  info.updErr = up.err;
+
   static screen::Actions act;
   act.addDevice = actAdd;
   act.deleteDevice = actDelete;
   act.wifi = actWifi;
   act.n2k = actN2k;
   act.say = actSay;
+  act.wifiScan = actWifiScan;
+  act.wifiJoin = actWifiJoin;
+  act.updCheck = actUpdCheck;
+  act.updInstall = actUpdInstall;
   screen::service(view, n, info, act);
   screen::Ui u;
   if (screen::settingsChanged(u)) {

@@ -16,5 +16,6 @@ void service(const scr::Dev* d, int n, Info& in, const Actions& a);
 bool settingsChanged(Ui& out);
 void redraw();  // soon, e.g. after a device was added from the web page
 void wake();    // light the screen again, e.g. for a new alarm
+void showWifi(); // open the WiFi menu, e.g. after the restart that checked for an update
 
 }  // namespace screen

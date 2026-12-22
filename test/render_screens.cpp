@@ -105,6 +105,22 @@ int main() {
   ui.view = screen::V_NEAR; page(s, ui, v, in, "test/out/06-add.ppm");
   ui.view = screen::V_KEY; ui.mac = 0xC03B98112233ULL; snprintf(ui.who, sizeof(ui.who), "SuperPack NG HQ2345"); snprintf(ui.key, sizeof(ui.key), "0a1b2c3d4e5f60718293");
   page(s, ui, v, in, "test/out/07-key.ppm");
+  {  // the WiFi menu: connected at a marina, a newer version on GitHub; the networks; the password
+    static screen::WifiNet nets[6];
+    const char* names[6] = {"Marina Guest", "Hemma 5G", "VAGA", "Telia-2G-8F21", "Free WiFi", "Långedrag Hamn"};
+    int8_t rs[6] = {-52, -61, -66, -71, -78, -84};
+    for (int i = 0; i < 6; i++) { snprintf(nets[i].ssid, sizeof(nets[i].ssid), "%s", names[i]); nets[i].rssi = rs[i]; nets[i].open = i == 4; }
+    screen::Info w = in;
+    w.staWanted = true; w.staOk = true; w.staSsid = "Marina Guest"; snprintf(w.ip, sizeof(w.ip), "10.20.31.44");
+    w.nets = nets; w.netsN = 6; w.inet = 1; w.latest = "1.0.2"; w.newer = true;
+    ui.view = screen::V_WIFI; page(s, ui, v, w, "test/out/20-wifi.ppm");
+    ui.view = screen::V_NETS; ui.scroll = 0; page(s, ui, v, w, "test/out/21-wifi-nets.ppm");
+    ui.view = screen::V_PASS; snprintf(ui.ssid, sizeof(ui.ssid), "Hemma 5G"); snprintf(ui.pass, sizeof(ui.pass), "Segla2024"); ui.kb = 0;
+    page(s, ui, v, w, "test/out/22-wifi-pass.ppm");
+    ui.kb = 2; page(s, ui, v, w, "test/out/23-wifi-pass-123.ppm"); ui.kb = 0; ui.pass[0] = 0;
+    w.staOk = false; w.staWanted = false; w.latest = ""; w.newer = false; w.wifiMode = 0; w.apOn = false;
+    scr::lang = scr::LANG_SV; ui.view = screen::V_WIFI; page(s, ui, v, w, "test/out/24-wifi-sv-off.ppm"); scr::lang = scr::LANG_EN;
+  }
 
   // the engine is off: both Orion XS off with "engine shutdown"; a SuperPack in alarm. In Swedish.
   scr::lang = scr::LANG_SV;

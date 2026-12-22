@@ -17,6 +17,12 @@ struct Near {  // a Victron device in range that has not been added
   char name[33] = "";    // its Bluetooth name, if it sent one
 };
 
+struct WifiNet {  // a network found by a WiFi search
+  char ssid[33] = "";
+  int8_t rssi = 0;
+  bool open = false;  // no password
+};
+
 struct Info {
   const char* fw = "";
   bool staOk = false;
@@ -34,6 +40,16 @@ struct Info {
   bool voiceOk = false;      // the sound chip answered
   const Near* near = nullptr;
   int nearN = 0;
+  // the WiFi menu
+  bool staWanted = false;     // a network for internet is chosen (staSsid)
+  const WifiNet* nets = nullptr;
+  int netsN = 0;
+  bool scanning = false;
+  // updates from GitHub
+  int8_t inet = -1;           // internet: -1 not known, 0 no, 1 yes
+  const char* latest = "";    // the newest version on GitHub, "" if not asked yet
+  bool newer = false;
+  const char* updErr = "";
 };
 
 // What the screen's buttons ask main.cpp to do
@@ -43,10 +59,15 @@ struct Actions {
   void (*wifi)(uint8_t mode) = nullptr;  // 0 off, 1 on for 30 min, 2 always on
   void (*n2k)(bool on) = nullptr;        // restarts
   void (*say)() = nullptr;               // read the battery status aloud
+  void (*wifiScan)() = nullptr;          // search for networks (switches WiFi on for a while)
+  const char* (*wifiJoin)(const char* ssid, const char* pass) = nullptr;  // nullptr = ok, else an error
+  const char* (*updCheck)() = nullptr;   // ask GitHub (restarts); nullptr = ok, else an error
+  const char* (*updInstall)() = nullptr; // install the newer version (restarts)
 };
 
 enum Page : uint8_t { P_HOME, P_MENU, P_COUNT };  // the overview, and everything else under Menu
-enum View : uint8_t { V_LIST, V_DEVICE, V_SETTINGS, V_NEAR, V_KEY };  // Menu opens on the device list
+// Menu opens on the device list. Settings › WiFi › networks › password.
+enum View : uint8_t { V_LIST, V_DEVICE, V_SETTINGS, V_NEAR, V_KEY, V_WIFI, V_NETS, V_PASS };
 
 struct Ui {
   Page page = P_HOME;
@@ -56,6 +77,9 @@ struct Ui {
   uint64_t mac = 0;     // device being added
   char who[40] = "";
   char key[33] = "";
+  char ssid[33] = "";   // network being joined (V_PASS)
+  char pass[64] = "";
+  uint8_t kb = 0;       // keyboard: 0 small letters, 1 capitals (one letter), 2 and 3 digits and signs
   char msg[96] = "";
   scr::Level msgLevel = scr::L_OK;
   bool armed = false;   // Delete pressed once

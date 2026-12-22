@@ -211,4 +211,12 @@ bool settingsChanged(Ui& out) {
 
 void redraw() { dirty = true; }
 
+void showWifi() {
+  ui.page = P_MENU;
+  ui.view = V_WIFI;
+  ui.msg[0] = 0;
+  wake();
+  dirty = true;
+}
+
 }  // namespace screen

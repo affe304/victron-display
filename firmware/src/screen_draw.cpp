@@ -38,7 +38,8 @@ lgfx::VLWfont fS, fM, fL, fH;
 // Every page registers its buttons while it is drawn; press() looks them up.
 enum Act : uint8_t {
   A_TAB, A_SAY, A_SETTINGS, A_WIFI, A_N2K, A_LANG, A_DIM, A_BRIGHT, A_FLIP, A_THEME, A_VOICE, A_VOL_DN, A_VOL_UP,
-  A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_BACK, A_ADD, A_DEV, A_NEAR, A_KEYCH, A_KEYDEL, A_KEYOK, A_DELETE, A_UP, A_DOWN
+  A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
+  A_KBDEL, A_KBSHIFT, A_KBSYM, A_KBOK, A_UPD_CHECK, A_UPD_INSTALL, A_BACK, A_ADD, A_DEV, A_NEAR, A_KEYCH, A_KEYDEL, A_KEYOK, A_DELETE, A_UP, A_DOWN
 };
 struct Btn { int16_t x, y, w, h; Act act; int16_t arg; };
 Btn btns[48];
@@ -389,31 +390,29 @@ void menuSettings(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   char t[96], v[32];
   header(g, tr("Settings"));
   hairline(g, 54);
-  // WiFi: off saves power; on for a while to add devices from a phone; always for the Cerbo
+  // WiFi: everything about it is in its own menu
   int y = 54;
-  text(g, &fM, 22, y + 8, "WiFi", INK, textdatum_t::top_left);
-  if (!in.wifiMode) snprintf(t, sizeof(t), "%s", tr("Off. Turn it on to use the web page."));
-  else if (in.apOn) snprintf(t, sizeof(t), tr("%s · password %s · 192.168.4.1"), in.apSsid, in.apPass);
-  else if (in.staOk) snprintf(t, sizeof(t), "%s · %s · %s.local", in.staSsid, in.ip, in.host);
-  else snprintf(t, sizeof(t), "%s", tr("Connecting …"));
-  text(g, &fS, 22, y + 37, t, in.wifiMode ? ACC : DIM, textdatum_t::top_left, W - 44);
+  text(g, &fM, 22, y + 22, "WiFi", INK, textdatum_t::middle_left);
   if (in.wifiMode == 1) snprintf(v, sizeof(v), tr("On · %u min"), (unsigned)in.wifiMinutes);
-  else snprintf(v, sizeof(v), "%s", tr(in.wifiMode == 2 ? "Always on" : "Turn on"));
-  button(g, W - 20 - 168, y + 4, 168, 30, v, A_WIFI, 0, in.wifiMode ? B_MAIN : B_SOFT);
-  y += 57;
+  else snprintf(v, sizeof(v), "%s", tr(in.wifiMode == 2 ? "Always on" : "Off"));
+  if (in.staOk) snprintf(t, sizeof(t), "%s · %s  ›", v, in.staSsid);
+  else snprintf(t, sizeof(t), "%s  ›", v);
+  text(g, &fM, W - 22, y + 22, t, in.wifiMode ? ACC : DIM, textdatum_t::middle_right, W - 130);
+  reg(0, y, W, 44, A_WIFI_OPEN);
+  y += 44;
   hairline(g, y);
   // NMEA 2000 and language, side by side
-  text(g, &fM, 22, y + 19, "NMEA 2000", INK, textdatum_t::middle_left);
-  text(g, &fM, 226, y + 19, tr(in.n2kOn ? "On" : "Off"), in.n2kOn ? (in.n2kHeard ? ACC : WARN) : DIM,
+  text(g, &fM, 22, y + 21, "NMEA 2000", INK, textdatum_t::middle_left);
+  text(g, &fM, 226, y + 21, tr(in.n2kOn ? "On" : "Off"), in.n2kOn ? (in.n2kHeard ? ACC : WARN) : DIM,
        textdatum_t::middle_right);
-  reg(0, y, 240, 38, A_N2K);
-  g.drawFastVLine(240, y + 7, 24, LINE);
-  text(g, &fM, 258, y + 19, tr("Language"), INK, textdatum_t::middle_left);
-  text(g, &fM, W - 22, y + 19, scr::langName(scr::lang), ACC, textdatum_t::middle_right);
-  reg(240, y, 240, 38, A_LANG);
-  y += 38;
+  reg(0, y, 240, 42, A_N2K);
+  g.drawFastVLine(240, y + 8, 26, LINE);
+  text(g, &fM, 258, y + 21, tr("Language"), INK, textdatum_t::middle_left);
+  text(g, &fM, W - 22, y + 21, scr::langName(scr::lang), ACC, textdatum_t::middle_right);
+  reg(240, y, 240, 42, A_LANG);
+  y += 42;
   // three rows alike: a name, − value +, and a button on the right
-  const int sx = 146, sw = 186, bx = 344, bw = W - 20 - bx, rh = 39, bh = 32;
+  const int sx = 146, sw = 186, bx = 344, bw = W - 20 - bx, rh = 42, bh = 34;
   auto row = [&](const char* name) {
     hairline(g, y);
     text(g, &fM, 22, y + rh / 2, name, INK, textdatum_t::middle_left, sx - 30);
@@ -443,6 +442,133 @@ void menuSettings(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
     g.fillRoundRect(60, 96, W - 120, 60, 12, INK);
     text(g, &fM, W / 2, 126, ui.msg, BG, textdatum_t::middle_center, W - 140);
   }
+}
+
+// WiFi: on or off, the network for internet, our own network, and updates from GitHub
+void menuWifi(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
+  char t[128], v[48];
+  header(g, "WiFi");
+  hairline(g, 54);
+  int y = 54;
+  // off, on for a while, always
+  const int sw = (W - 40 - 16) / 3;
+  if (in.wifiMode == 1) snprintf(v, sizeof(v), tr("On · %u min"), (unsigned)in.wifiMinutes);
+  else snprintf(v, sizeof(v), "%s", tr("On 30 min"));
+  button(g, 20, y + 6, sw, 34, tr("Off"), A_WIFI_MODE, 0, in.wifiMode == 0 ? B_MAIN : B_SOFT);
+  button(g, 20 + sw + 8, y + 6, sw, 34, v, A_WIFI_MODE, 1, in.wifiMode == 1 ? B_MAIN : B_SOFT);
+  button(g, 20 + 2 * (sw + 8), y + 6, sw, 34, tr("Always on"), A_WIFI_MODE, 2, in.wifiMode == 2 ? B_MAIN : B_SOFT);
+  y += 46;
+  hairline(g, y);
+  // the network for internet (a marina's or home WiFi)
+  const int cb = 128;
+  text(g, &fM, 22, y + 7, "Internet", INK, textdatum_t::top_left);
+  uint32_t col = DIM;
+  if (!in.staWanted) snprintf(t, sizeof(t), "%s", tr("No network chosen"));
+  else if (in.staOk) snprintf(t, sizeof(t), tr("%s · connected · %s"), in.staSsid, in.ip), col = OK;
+  else if (!in.wifiMode) snprintf(t, sizeof(t), tr("%s · WiFi is off"), in.staSsid);
+  else snprintf(t, sizeof(t), "%s · %s", in.staSsid, tr("Connecting …")), col = WARN;
+  text(g, &fS, 22, y + 33, t, col, textdatum_t::top_left, W - 44 - cb - 10);
+  button(g, W - 20 - cb, y + 10, cb, 34, tr("Choose"), A_NETS);
+  y += 54;
+  hairline(g, y);
+  // our own network, for a phone
+  text(g, &fM, 22, y + 5, tr("Own network"), INK, textdatum_t::top_left);
+  if (in.apOn) snprintf(t, sizeof(t), tr("%s · password %s · 192.168.4.1"), in.apSsid, in.apPass);
+  else snprintf(t, sizeof(t), "%s", tr("Off now. On while WiFi is on for 30 min."));
+  text(g, &fS, 22, y + 29, t, in.apOn ? ACC : DIM, textdatum_t::top_left, W - 44);
+  y += 52;
+  hairline(g, y);
+  // updates from GitHub
+  snprintf(t, sizeof(t), tr("Version %s"), in.fw);
+  text(g, &fM, 22, y + 7, t, INK, textdatum_t::top_left);
+  col = DIM;
+  if (*in.updErr) snprintf(t, sizeof(t), "%s", tr(in.updErr)), col = BAD;
+  else if (*in.latest && in.newer) snprintf(t, sizeof(t), tr("Version %s is available"), in.latest), col = ACC;
+  else if (*in.latest) snprintf(t, sizeof(t), "%s", tr("Up to date")), col = OK;
+  else if (!in.staWanted) snprintf(t, sizeof(t), "%s", tr("Choose a network with internet first."));
+  else if (in.inet == 0) snprintf(t, sizeof(t), "%s", tr("No internet")), col = WARN;
+  else snprintf(t, sizeof(t), "%s", tr("Not checked yet"));
+  text(g, &fS, 22, y + 33, t, col, textdatum_t::top_left, W - 44 - cb - 10);
+  if (*in.latest && in.newer) {
+    snprintf(v, sizeof(v), tr("Install %s"), in.latest);
+    button(g, W - 20 - cb, y + 10, cb, 34, v, A_UPD_INSTALL, 0, B_MAIN);
+  } else {
+    button(g, W - 20 - cb, y + 10, cb, 34, tr("Check"), A_UPD_CHECK, 0, B_SOFT, nullptr, in.staWanted);
+  }
+  if (*ui.msg) {  // e.g. "Restarting …" or an error
+    g.fillRoundRect(40, 96, W - 80, 76, 12, INK);
+    text(g, &fM, W / 2, 134, ui.msg, BG, textdatum_t::middle_center, W - 100);
+  }
+}
+
+// four bars for the signal
+void bars(lgfx::LovyanGFX& g, int x, int y, int rssi) {
+  int n = rssi >= -55 ? 4 : rssi >= -65 ? 3 : rssi >= -75 ? 2 : 1;
+  for (int i = 0; i < 4; i++) g.fillRect(x + i * 7, y - 5 - i * 4, 5, 5 + i * 4, i < n ? ACC : LINE);
+}
+
+// The networks a search found, strongest first
+void menuNets(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
+  const int top = 54, rowH = 52, rows = (CH - top) / rowH, sb = 118;
+  button(g, 10, 8, 112, 38, tr("‹ Back"), A_BACK, 0, B_QUIET);
+  button(g, W - 10 - sb, 8, sb, 38, tr(in.scanning ? "Searching …" : "Search"), A_SCAN, 0, B_SOFT, nullptr,
+         !in.scanning);
+  int xa = W - 10 - sb - 8 - 92;
+  listArrows(g, ui, in.netsN, rows, xa);
+  text(g, &fM, 138, 27, tr("Networks"), INK, textdatum_t::middle_left, (in.netsN > rows ? xa : W - 10 - sb) - 148);
+  hairline(g, top);
+  if (!in.netsN)
+    text(g, &fM, W / 2, 140, tr(in.scanning ? "Searching …" : "No networks found"), DIM, textdatum_t::middle_center);
+  for (int r = 0; r < rows && ui.scroll + r < in.netsN; r++) {
+    int i = ui.scroll + r, y = top + r * rowH;
+    const WifiNet& x = in.nets[i];
+    bool cur = in.staWanted && !strcmp(x.ssid, in.staSsid);
+    text(g, &fM, 22, y + 7, x.ssid, INK, textdatum_t::top_left, W - 120);
+    const char* sub = cur ? (in.staOk ? tr("Connected") : tr("Chosen")) : x.open ? tr("Open, no password") : tr("Password");
+    text(g, &fS, 22, y + 31, sub, cur ? ACC : DIM, textdatum_t::top_left, W - 120);
+    bars(g, W - 52, y + 34, x.rssi);
+    hairline(g, y + rowH);
+    reg(0, y, W, rowH, A_NET, i);
+  }
+}
+
+// The password, typed on the screen
+void menuPass(lgfx::LovyanGFX& g, const Ui& ui) {
+  char t[96];
+  snprintf(t, sizeof(t), tr("Password for %s"), ui.ssid);
+  header(g, t);
+  size_t len = strlen(ui.pass);
+  if (*ui.msg) text(g, &fS, 22, 75, ui.msg, levelColor(ui.msgLevel), textdatum_t::middle_left, W - 44);
+  else if (!len) text(g, &fS, 22, 75, tr("8-63 characters, or none for an open network"), DIM, textdatum_t::middle_left, W - 44);
+  else {
+    snprintf(t, sizeof(t), "%s_", ui.pass);  // shown as typed: nobody else is looking at the screen
+    text(g, &fM, 22, 75, t, INK, textdatum_t::middle_left, W - 44);
+  }
+  static const char* const ROWS[4][3] = {
+      {"qwertyuiop", "asdfghjkl", "zxcvbnm.-"},
+      {"QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM.-"},
+      {"1234567890", "@#$%&*()'", "_=+/:;!?,"},
+      {"1234567890", "\"<>[]{}\\|", "^`~.-_:;,"},
+  };
+  const int kw = 44, kh = 39, gap = 3, x0 = 6, y0 = 98;
+  const char* const* rs = ROWS[ui.kb < 4 ? ui.kb : 0];
+  for (int r = 0; r < 3; r++) {
+    int y = y0 + r * (kh + gap), x = x0;
+    if (r == 2) {  // shift first on the third row
+      button(g, x, y, kw, kh, "↑", A_KBSHIFT, 0, ui.kb == 1 || ui.kb == 3 ? B_MAIN : B_SOFT, &fM);
+      x += kw + gap;
+    }
+    for (const char* p = rs[r]; *p; p++, x += kw + gap) {
+      char k[2] = {*p, 0};
+      button(g, x, y, kw, kh, k, A_KB, *p, B_SOFT, &fM);
+    }
+    if (r == 1) button(g, x, y, kw, kh, "←", A_KBDEL, 0, B_SOFT, &fM);
+  }
+  int y = y0 + 3 * (kh + gap), wide = 2 * kw + gap, sp = 10 * kw + 9 * gap - 2 * wide - 2 * gap;
+  button(g, x0, y, wide, kh, ui.kb >= 2 ? "abc" : "123", A_KBSYM, 0, B_SOFT, &fM);
+  button(g, x0 + wide + gap, y, sp, kh, "", A_KB, ' ', B_SOFT, &fM);
+  bool ok = len == 0 || (len >= 8 && len <= 63);
+  button(g, x0 + wide + gap + sp + gap, y, wide, kh, "OK", A_KBOK, 0, B_MAIN, &fM, ok);
 }
 
 void menuNear(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
@@ -518,6 +644,9 @@ void menu(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in) 
     case V_SETTINGS: menuSettings(g, ui, in); break;
     case V_NEAR: menuNear(g, ui, in); break;
     case V_KEY: menuKey(g, ui); break;
+    case V_WIFI: menuWifi(g, ui, in); break;
+    case V_NETS: menuNets(g, ui, in); break;
+    case V_PASS: menuPass(g, ui); break;
     default: menuList(g, ui, d, n); break;
   }
 }
@@ -605,9 +734,68 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
       if (a.say) a.say();
       return false;
     case A_SETTINGS: ui.view = V_SETTINGS; break;
-    case A_WIFI:
-      if (a.wifi) a.wifi(in.wifiMode == 0 ? 1 : in.wifiMode == 1 ? 2 : 0);
+    case A_WIFI_OPEN: ui.view = V_WIFI; break;
+    case A_WIFI_MODE:
+      if (a.wifi) a.wifi((uint8_t)b->arg);
       break;
+    case A_NETS:
+    case A_SCAN:
+      if (a.wifiScan) a.wifiScan();
+      if (b->act == A_NETS) ui.view = V_NETS, ui.scroll = 0;
+      break;
+    case A_NET:
+      if (b->arg < in.netsN) {
+        const WifiNet& x = in.nets[b->arg];
+        snprintf(ui.ssid, sizeof(ui.ssid), "%s", x.ssid);
+        ui.pass[0] = 0;
+        ui.kb = 0;
+        if (x.open && a.wifiJoin) {  // nothing to type
+          const char* err = a.wifiJoin(ui.ssid, "");
+          if (err) snprintf(ui.msg, sizeof(ui.msg), "%s", tr(err)), keepMsg = true;
+          ui.view = V_WIFI;
+        } else {
+          ui.view = V_PASS;
+        }
+      }
+      break;
+    case A_KB: {
+      size_t l = strlen(ui.pass);
+      if (l < 63) ui.pass[l] = (char)b->arg, ui.pass[l + 1] = 0;
+      if (ui.kb == 1) ui.kb = 0;  // a capital: one letter
+      break;
+    }
+    case A_KBDEL: {
+      size_t l = strlen(ui.pass);
+      if (l) ui.pass[l - 1] = 0;
+      break;
+    }
+    case A_KBSHIFT: ui.kb = ui.kb == 0 ? 1 : ui.kb == 1 ? 0 : ui.kb == 2 ? 3 : 2; break;
+    case A_KBSYM: ui.kb = ui.kb >= 2 ? 0 : 2; break;
+    case A_KBOK: {
+      size_t l = strlen(ui.pass);
+      if ((l && l < 8) || !a.wifiJoin) return false;
+      const char* err = a.wifiJoin(ui.ssid, ui.pass);
+      if (err) {
+        snprintf(ui.msg, sizeof(ui.msg), "%s", tr(err));
+        ui.msgLevel = scr::L_BAD;
+        keepMsg = true;
+      } else {
+        memset(ui.pass, 0, sizeof(ui.pass));  // saved by main; not kept here
+        ui.view = V_WIFI;
+      }
+      break;
+    }
+    case A_UPD_CHECK:
+    case A_UPD_INSTALL: {
+      const char* err = nullptr;
+      if (b->act == A_UPD_CHECK) err = a.updCheck ? a.updCheck() : "";
+      else err = a.updInstall ? a.updInstall() : "";
+      snprintf(ui.msg, sizeof(ui.msg), "%s",
+               err ? tr(err) : tr(b->act == A_UPD_CHECK ? "Restarting to check …" : "Restarting to install …"));
+      ui.msgLevel = err ? scr::L_BAD : scr::L_INFO;
+      keepMsg = true;
+      break;
+    }
     case A_N2K:
       if (a.n2k) a.n2k(!in.n2kOn);
       snprintf(ui.msg, sizeof(ui.msg), "%s", tr("Restarting …"));
@@ -637,7 +825,9 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
       break;
     }
     case A_BACK:
-      ui.view = ui.view == V_KEY ? V_NEAR : V_LIST;
+      ui.view = ui.view == V_KEY ? V_NEAR : ui.view == V_WIFI ? V_SETTINGS : ui.view == V_NETS ? V_WIFI
+              : ui.view == V_PASS ? V_NETS : V_LIST;
+      memset(ui.pass, 0, sizeof(ui.pass));
       ui.scroll = 0;
       break;
     case A_ADD: ui.view = V_NEAR; ui.scroll = 0; break;
