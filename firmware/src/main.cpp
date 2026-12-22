@@ -45,6 +45,10 @@ using N2kBus = tNMEA2000_twai;
 #include "voice.h"
 #include "announce.h"
 
+// The big figures on the screen are drawn a line at a time with a buffer on the stack (several kB
+// for the 108 px font); the standard 8 kB for loop() ran out as soon as a SmartShunt was added
+SET_LOOP_TASK_STACK_SIZE(24 * 1024);
+
 #ifdef BOOT_TRACE
 #define TRACE(...) do { Serial.printf("[%5lu] ", (unsigned long)millis()); Serial.printf(__VA_ARGS__); Serial.flush(); } while (0)
 #else
