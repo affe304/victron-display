@@ -91,4 +91,4 @@ Kortets USB-port är också en seriell port (115200). Där skrivs start och kras
   under Inställningar.
 - GPIO21 och 14 för CAN-kortet: tagna från 2,8"-kortets IO-kontakt.
 - Felkoderna E-Bnn antas vara samma nummer som batteriet skickar. Larmens ordning (W/A-B01 till B09) följer bryggan.
-- Uppdatering från GitHub och från fil, och WiFi-menyn (sök, lösenord, anslut), är inte provade på kortet än.
+- Provat på kortet: uppdatering från GitHub via WiFi-menyn (1.0.2 → 1.0.3). Uppdatering från fil på webbsidan är inte provad.
