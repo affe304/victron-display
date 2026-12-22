@@ -55,6 +55,8 @@ Se "Det här är inte kontrollerat" längst ner.
   ovanför flikarna, och det går inte att lägga till eller ta bort enheter. Bara skärmen visar demon: NMEA 2000,
   Cerbon, rösten, larmet vid låg laddnivå och den riktiga historiken fortsätter med de riktiga enheterna. Demoläget
   är kvar efter omstart. Via USB-porten slår `d` på och av det.
+- Kortets RGB-lysdiod (på baksidan, GPIO 42) släcks vid start. Ingen styrde den förut, så den kunde lysa i någon
+  färg, oftast blått, av brus på dataledningen när kortet fick ström.
 - Utseendet är ljust och enkelt, i nordisk stil: varmvit botten, en blå färg, tunna linjer. Nattläget är samma sak i mörkt.
 
 ## Rösten (engelska, även när skärmen är på svenska eller finska)

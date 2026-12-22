@@ -1269,7 +1269,13 @@ static const char* actUpdInstall() {
   return nullptr;
 }
 
+// The board's RGB LED (a WS2812 on GPIO 42, as in Freenove's examples for the FNK0104S). Nothing
+// drove its data line, so noise at power-on could leave it lit in some colour (often blue). Sent
+// "off" first thing; the line is then held low and it stays dark.
+constexpr uint8_t RGB_LED_PIN = 42;
+
 void setup() {
+  rgbLedWrite(RGB_LED_PIN, 0, 0, 0);
   Serial.begin(115200);
 #ifdef BOOT_TRACE
   delay(1500);  // time for the host to reopen the port
