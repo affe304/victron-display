@@ -1,0 +1,84 @@
+// The screen's pages, drawn with LovyanGFX on anything that can be drawn on (the panel or a
+// sprite). Does not touch any hardware, so test/render_screens.cpp draws the same pages on a PC.
+#pragma once
+#include <LovyanGFX.hpp>
+
+#include "screen_model.h"
+
+namespace screen {
+
+constexpr int W = 480, H = 320, TAB_H = 52, CH = H - TAB_H;  // landscape
+
+struct Near {  // a Victron device in range that has not been added
+  uint64_t mac = 0;
+  uint8_t rt = 0;
+  int8_t rssi = 0;
+  bool readout = false;  // false: instant readout is off in the device
+  char name[33] = "";    // its Bluetooth name, if it sent one
+};
+
+struct Info {
+  const char* fw = "";
+  bool staOk = false;
+  const char* staSsid = "";
+  char ip[16] = "";
+  bool apOn = false;
+  const char* apSsid = "";
+  const char* apPass = "";
+  const char* host = "";
+  uint8_t wifiMode = 0;      // 0 off, 1 on for a while, 2 always
+  uint16_t wifiMinutes = 0;  // left while wifiMode is 1
+  bool n2kOn = false, n2kHeard = false;
+  uint32_t n2kSent = 0;
+  bool cerboOk = false, cerboUsed = false;
+  bool voiceOk = false;      // the sound chip answered
+  const Near* near = nullptr;
+  int nearN = 0;
+};
+
+// What the screen's buttons ask main.cpp to do
+struct Actions {
+  const char* (*addDevice)(uint64_t mac, const uint8_t key[16]) = nullptr;  // nullptr = ok, else an error
+  void (*deleteDevice)(int index) = nullptr;
+  void (*wifi)(uint8_t mode) = nullptr;  // 0 off, 1 on for 30 min, 2 always on
+  void (*n2k)(bool on) = nullptr;        // restarts
+  void (*say)() = nullptr;               // read the battery status aloud
+};
+
+enum Page : uint8_t { P_HOME, P_MENU, P_COUNT };  // the overview, and everything else under Menu
+enum View : uint8_t { V_LIST, V_DEVICE, V_SETTINGS, V_NEAR, V_KEY };  // Menu opens on the device list
+
+struct Ui {
+  Page page = P_HOME;
+  View view = V_LIST;
+  int sel = -1;         // device (V_DEVICE)
+  int scroll = 0;       // first row shown in a list
+  uint64_t mac = 0;     // device being added
+  char who[40] = "";
+  char key[33] = "";
+  char msg[96] = "";
+  scr::Level msgLevel = scr::L_OK;
+  bool armed = false;   // Delete pressed once
+  // settings changed on the screen; screen.cpp applies them and main saves them
+  uint8_t bright = 70;  // %
+  bool flip = false;
+  bool night = false;   // dark colours
+  bool voice = true;
+  uint8_t volume = 70;  // %
+  uint8_t sleepMin = 5; // the screen goes dark after this many minutes without a touch, 0 = never
+  uint8_t idleTenths = 10;  // the battery is idle while its current is within ± this, in 0.1 A
+  bool settingsChanged = false;
+};
+
+void loadFonts();
+// ms: the time, for the pulsing "Engine charging"
+void draw(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in, uint32_t ms = 0);
+// While the engine charges, the overview's "Engine charging" pulses. pulsing() says whether it
+// does on the page drawn last; drawPulse() redraws only that small part and gives its place.
+bool pulsing();
+void drawPulse(lgfx::LovyanGFX& g, uint32_t ms, int& x, int& y, int& w, int& h);
+void splash(lgfx::LovyanGFX& g, const char* line, bool night);
+// A touch at x, y on what was drawn last. Changes ui and calls the actions. True: redraw.
+bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const Actions& a);
+
+}  // namespace screen

@@ -1,0 +1,135 @@
+// Draws the screen's pages on a PC with the firmware's own drawing code and writes PPM pictures.
+// Example data are packed like the real Victron records and decoded with victron_ble.cpp.
+//   sh test/render_screens.sh   (pictures in test/out/)
+#include <stdio.h>
+#include <string.h>
+#include <vector>
+#include <LovyanGFX.hpp>
+#include "screen_draw.h"
+
+struct Pack {  // little endian bit fields, LSB first, like Victron's records
+  uint8_t b[16] = {};
+  void put(int start, int n, uint32_t v) { for (int i = 0; i < n; i++) if (v >> i & 1) b[(start + i) >> 3] |= 1 << ((start + i) & 7); }
+};
+static uint32_t s16(double v, double k) { return (uint16_t)(int16_t)lround(v / k); }
+
+struct Holder { vble::Decoded dec; Pack p; scr::Dev d; std::string name; };
+static std::vector<Holder*> all;
+static scr::Dev& add(const char* name, uint8_t rt, const Pack& p, uint32_t age = 1500) {
+  Holder* h = new Holder;
+  h->p = p; h->name = name;
+  bool psu = false;
+  vble::decode(rt, h->p.b, 16, psu, h->dec);
+  h->d.name = h->name.c_str(); h->d.rt = rt; h->d.age = age; h->d.heard = age;
+  h->d.dec = &h->dec; h->d.plain = h->p.b; h->d.plainLen = 16;
+  all.push_back(h);
+  return h->d;
+}
+static Pack shunt(double v, double a, double soc) {
+  Pack p; p.put(0, 16, 425); p.put(16, 16, s16(v, .01)); p.put(32, 16, 0); p.put(48, 16, s16(12.71, .01)); p.put(64, 2, 0);
+  p.put(66, 22, (uint32_t)(int32_t)lround(a * 1000) & 0x3FFFFF); p.put(88, 20, 412); p.put(108, 10, (uint32_t)lround(soc * 10)); return p;
+}
+static Pack xs(int st, int err, double vo, double io, double vi, double ii, uint32_t off) {
+  Pack p; p.put(0, 8, st); p.put(8, 8, err); p.put(16, 16, s16(vo, .01)); p.put(32, 16, s16(io, .1)); p.put(48, 16, (uint32_t)lround(vi * 100));
+  p.put(64, 16, (uint32_t)lround(ii * 10)); p.put(80, 32, off); return p;
+}
+static Pack tr(int st, int err, double vi, double vo, uint32_t off) {
+  Pack p; p.put(0, 8, st); p.put(8, 8, err); p.put(16, 16, (uint32_t)lround(vi * 100)); p.put(32, 16, s16(vo, .01)); p.put(48, 32, off); return p;
+}
+// alarms: 9 two-bit fields from bit 72, 1 ok, 2 warning, 3 alarm. io: ATC (58), ATD (60)
+static Pack bms(int err, double v, double a, double soc, double t, int warnK = -1, int lvl = 1, int atc = 1, int atd = 1) {
+  Pack p; p.put(0, 8, err); p.put(8, 16, 0xFFFF); p.put(24, 16, s16(v, .01)); p.put(40, 16, s16(a, .1));
+  p.put(56, 2, 1); p.put(58, 2, atc); p.put(60, 2, atd); p.put(62, 2, 2);
+  for (int k = 0; k < 9; k++) p.put(72 + 2 * k, 2, k == warnK ? lvl : 1);
+  p.put(90, 10, (uint32_t)lround(soc * 10)); p.put(100, 20, 120); p.put(120, 7, (uint32_t)lround(t + 40)); return p;
+}
+
+static void save(LGFX_Sprite& s, const char* file) {
+  std::vector<uint8_t> rgb(screen::W * screen::H * 3);
+  s.readRectRGB(0, 0, screen::W, screen::H, rgb.data());
+  FILE* f = fopen(file, "wb");
+  fprintf(f, "P6\n%d %d\n255\n", screen::W, screen::H);
+  fwrite(rgb.data(), 1, rgb.size(), f);
+  fclose(f);
+  printf("%s\n", file);
+}
+
+static void page(LGFX_Sprite& s, screen::Ui& ui, std::vector<scr::Dev>& v, const screen::Info& in, const char* file,
+                 uint32_t ms = 800) {  // 800 ms: the pulse at its brightest
+  screen::draw(s, ui, v.data(), v.size(), in, ms);
+  save(s, file);
+}
+
+int main() {
+  screen::loadFonts();
+  LGFX_Sprite s;
+  s.setColorDepth(16);
+  s.createSprite(screen::W, screen::H);
+  screen::Info in;
+  in.fw = "1.0.0"; in.apOn = true; in.apSsid = "Victron-Display"; in.apPass = "victron123"; in.host = "victrondisplay";
+  in.wifiMode = 1; in.wifiMinutes = 27; in.n2kOn = true; in.n2kHeard = true; in.n2kSent = 18342; in.voiceOk = true;
+  static screen::Near near[3];
+  near[0].mac = 0xC03B98112233ULL; near[0].rt = 0x0A; near[0].rssi = -58; near[0].readout = true;
+  snprintf(near[0].name, sizeof(near[0].name), "SuperPack NG HQ2345ABCDE");
+  near[1].mac = 0xD45A11223344ULL; near[1].rt = 0x02; near[1].rssi = -71; near[1].readout = true;
+  near[2].mac = 0xE1E2E3E4E5E6ULL; near[2].rt = 0; near[2].rssi = -80; near[2].readout = false;
+  in.near = near; in.nearN = 3;
+
+  add("SmartShunt", 0x02, shunt(13.31, -12.4, 78.4));
+  add("Orion XS 1", 0x0F, xs(3, 0, 14.12, 21.3, 13.94, 22.6, 0));
+  add("Orion XS 2", 0x0F, xs(3, 0, 14.10, 20.8, 13.92, 22.1, 0));
+  add("Orion-Tr 18 A", 0x04, tr(5, 0, 13.88, 13.52, 0));
+  add("Battery 1", 0x0A, bms(0, 13.31, -3.1, 79, 18));
+  add("Battery 2", 0x0A, bms(44, 13.30, 0, 0, 17));
+  add("Battery 3", 0x0A, bms(0, 13.29, -3.0, 77, 19, 6, 2));
+  scr::Dev& b4 = add("Battery 4", 0x0A, bms(0, 13.31, -3.2, 78, 18));
+  b4.age = 7 * 60 * 1000; b4.heard = b4.age; b4.rssi = -91;
+  std::vector<scr::Dev> v; for (auto* h : all) v.push_back(h->d);
+
+  screen::Ui ui;
+  ui.page = screen::P_HOME; page(s, ui, v, in, "test/out/01-overview.ppm");
+  page(s, ui, v, in, "test/out/01b-overview-pulse-low.ppm", 0);
+  {  // the battery resting, then charging
+    scr::Dev keep = v[0];
+    add("SmartShunt", 0x02, shunt(13.02, -0.4, 78.4)); v[0] = all.back()->d; page(s, ui, v, in, "test/out/01d-overview-idle.ppm");
+    add("SmartShunt", 0x02, shunt(13.92, 29.6, 78.4)); v[0] = all.back()->d; page(s, ui, v, in, "test/out/01e-overview-charging.ppm");
+    v[0] = keep; ui = screen::Ui(); ui.page = screen::P_HOME;
+    page(s, ui, v, in, "test/out/01-overview.ppm");  // back to discharging
+  }
+  scr::lang = scr::LANG_SV; page(s, ui, v, in, "test/out/01c-overview-sv.ppm"); scr::lang = scr::LANG_EN;
+  ui.page = screen::P_MENU; ui.view = screen::V_LIST; page(s, ui, v, in, "test/out/02-devices.ppm");
+  ui.scroll = 4; page(s, ui, v, in, "test/out/03-devices-more.ppm"); ui.scroll = 0;
+  ui.view = screen::V_DEVICE; ui.sel = 5; page(s, ui, v, in, "test/out/04-device.ppm");
+  ui.sel = 0; page(s, ui, v, in, "test/out/04b-device-shunt.ppm"); ui.sel = 5;
+  ui.view = screen::V_SETTINGS; page(s, ui, v, in, "test/out/05-settings.ppm");
+  ui.view = screen::V_NEAR; page(s, ui, v, in, "test/out/06-add.ppm");
+  ui.view = screen::V_KEY; ui.mac = 0xC03B98112233ULL; snprintf(ui.who, sizeof(ui.who), "SuperPack NG HQ2345"); snprintf(ui.key, sizeof(ui.key), "0a1b2c3d4e5f60718293");
+  page(s, ui, v, in, "test/out/07-key.ppm");
+
+  // the engine is off: both Orion XS off with "engine shutdown"; a SuperPack in alarm. In Swedish.
+  scr::lang = scr::LANG_SV;
+  add("Orion XS 1", 0x0F, xs(0, 0, 13.30, 0, 12.64, 0, 0x80));
+  add("Orion XS 2", 0x0F, xs(0, 0, 13.30, 0, 12.63, 0, 0x80));
+  add("Battery 1", 0x0A, bms(0, 12.71, -48.2, 11, 18, 0, 3, 1, 2));
+  { size_t k = all.size(); v[1] = all[k - 3]->d; v[2] = all[k - 2]->d; v[4] = all[k - 1]->d; }
+  in.wifiMode = 0;
+  ui = screen::Ui();
+  ui.page = screen::P_HOME; page(s, ui, v, in, "test/out/08-engine-off-sv.ppm");
+  ui.page = screen::P_MENU; ui.view = screen::V_LIST; page(s, ui, v, in, "test/out/09-devices-sv.ppm");
+  ui.scroll = 4; page(s, ui, v, in, "test/out/10-devices-more-sv.ppm"); ui.scroll = 0;
+  ui.view = screen::V_SETTINGS; page(s, ui, v, in, "test/out/11-settings-sv.ppm");
+  scr::lang = scr::LANG_EN;
+  ui = screen::Ui(); ui.night = true;
+  ui.page = screen::P_HOME; page(s, ui, v, in, "test/out/12-overview-night.ppm");
+  ui.page = screen::P_MENU; ui.view = screen::V_LIST; ui.scroll = 4; page(s, ui, v, in, "test/out/13-devices-night.ppm");
+  // Finnish
+  scr::lang = scr::LANG_FI;
+  ui = screen::Ui();
+  ui.page = screen::P_HOME; page(s, ui, v, in, "test/out/14-overview-fi.ppm");
+  ui.page = screen::P_MENU; ui.view = screen::V_LIST; page(s, ui, v, in, "test/out/15-devices-fi.ppm");
+  ui.scroll = 4; page(s, ui, v, in, "test/out/16-devices-more-fi.ppm"); ui.scroll = 0;
+  in.wifiMode = 1; ui.view = screen::V_SETTINGS; page(s, ui, v, in, "test/out/17-settings-fi.ppm");
+  ui.view = screen::V_DEVICE; ui.sel = 5; page(s, ui, v, in, "test/out/18-device-fi.ppm");
+  ui.view = screen::V_KEY; snprintf(ui.who, sizeof(ui.who), "SuperPack NG"); page(s, ui, v, in, "test/out/19-key-fi.ppm");
+  return 0;
+}

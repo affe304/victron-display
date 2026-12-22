@@ -1,0 +1,704 @@
+#include "screen_draw.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "fonts.h"
+
+namespace screen {
+namespace {
+
+using lgfx::textdatum_t;
+using scr::tr;
+
+// Nordic and plain: a warm paper white, one blue, thin lines instead of boxes. Night: the same, dark.
+struct Theme { uint32_t bg, line, ink, dim, acc, accInk, accSoft, ok, warn, bad, key; };
+constexpr Theme DAY{0xF4F2EDU, 0xD9D5CBU, 0x1B2328U, 0x6B747AU, 0x1D4F91U, 0xFFFFFFU, 0xE2E9F2U,
+                    0x2F7D53U, 0xB26A00U, 0xC23B2EU, 0xE7E3DBU};
+constexpr Theme NIGHT{0x0D1317U, 0x27323AU, 0xE6EBEEU, 0x8A969DU, 0x86ADDBU, 0x0D1317U, 0x1B2B3CU,
+                      0x6FBF91U, 0xE2A65BU, 0xEE7B6FU, 0x1F2930U};
+const Theme* th = &DAY;
+#define BG (th->bg)
+#define LINE (th->line)
+#define INK (th->ink)
+#define DIM (th->dim)
+#define ACC (th->acc)
+#define ACC_INK (th->accInk)
+#define ACC_SOFT (th->accSoft)
+#define OK (th->ok)
+#define WARN (th->warn)
+#define BAD (th->bad)
+#define KEY (th->key)
+
+lgfx::PointerWrapper wS, wM, wL, wH;
+lgfx::VLWfont fS, fM, fL, fH;
+
+// ------------------------------------------------------------- buttons ----
+// Every page registers its buttons while it is drawn; press() looks them up.
+enum Act : uint8_t {
+  A_TAB, A_SAY, A_SETTINGS, A_WIFI, A_N2K, A_LANG, A_DIM, A_BRIGHT, A_FLIP, A_THEME, A_VOICE, A_VOL_DN, A_VOL_UP,
+  A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_BACK, A_ADD, A_DEV, A_NEAR, A_KEYCH, A_KEYDEL, A_KEYOK, A_DELETE, A_UP, A_DOWN
+};
+struct Btn { int16_t x, y, w, h; Act act; int16_t arg; };
+Btn btns[48];
+int nb = 0;
+void reg(int x, int y, int w, int h, Act a, int arg = 0) {
+  if (nb < (int)(sizeof(btns) / sizeof(btns[0]))) btns[nb++] = {(int16_t)x, (int16_t)y, (int16_t)w, (int16_t)h, a, (int16_t)arg};
+}
+
+uint32_t levelColor(scr::Level l, uint32_t ok) {
+  switch (l) {
+    case scr::L_OK: return ok;
+    case scr::L_INFO: return DIM;
+    case scr::L_WARN: return WARN;
+    default: return BAD;
+  }
+}
+uint32_t levelColor(scr::Level l) { return levelColor(l, OK); }
+
+// Shortens s with "…" until it is at most maxW pixels wide in the current font
+void fit(lgfx::LovyanGFX& g, const char* s, int maxW, char* out, size_t n) {
+  snprintf(out, n, "%s", s);
+  if (maxW <= 0 || g.textWidth(out) <= maxW) return;
+  size_t len = strlen(out);
+  while (len > 0) {
+    do len--; while (len > 0 && ((uint8_t)out[len] & 0xC0) == 0x80);  // whole UTF-8 characters
+    while (len > 0 && out[len - 1] == ' ') len--;
+    if (len + 4 > n) continue;
+    memcpy(out + len, "…", 4);  // 3 bytes + the end
+    if (g.textWidth(out) <= maxW) return;
+  }
+  out[0] = 0;
+}
+
+void text(lgfx::LovyanGFX& g, const lgfx::IFont* f, int x, int y, const char* s, uint32_t col, textdatum_t d,
+          int maxW = 0) {
+  g.setFont(f);
+  g.setTextDatum(d);
+  g.setTextColor(col);
+  char buf[160];
+  fit(g, s, maxW, buf, sizeof(buf));
+  g.drawString(buf, x, y);
+}
+
+// A small label in capitals, as above a figure
+int label(lgfx::LovyanGFX& g, int x, int y, const char* s, uint32_t col = 0xFFFFFFFFU,
+          textdatum_t datum = textdatum_t::top_left) {
+  char u[64];
+  size_t k = 0;
+  for (const char* p = s; *p && k < sizeof(u) - 3; p++) {
+    unsigned char c = *p;
+    if (c >= 'a' && c <= 'z') u[k++] = c - 32;
+    else if (c == 0xC3 && (p[1] == '\xA5' || p[1] == '\xA4' || p[1] == '\xB6')) u[k++] = c, u[k++] = p[1] - 32, p++;  // å ä ö
+    else u[k++] = c;
+  }
+  u[k] = 0;
+  text(g, &fS, x, y, u, col == 0xFFFFFFFFU ? DIM : col, datum);
+  return g.textWidth(u);
+}
+
+uint32_t mix(uint32_t a, uint32_t b, float t) {  // a to b, t 0..1
+  auto ch = [&](int sh) { return (uint32_t)lroundf(((a >> sh) & 255) * (1 - t) + ((b >> sh) & 255) * t) << sh; };
+  return ch(16) | ch(8) | ch(0);
+}
+
+int width(lgfx::LovyanGFX& g, const lgfx::IFont* f, const char* s) {
+  g.setFont(f);
+  return g.textWidth(s);
+}
+
+enum Style : uint8_t { B_SOFT, B_MAIN, B_QUIET, B_DANGER };
+void button(lgfx::LovyanGFX& g, int x, int y, int w, int h, const char* lbl, Act a, int arg = 0, Style st = B_SOFT,
+            const lgfx::IFont* f = nullptr, bool on = true) {
+  uint32_t fill = st == B_MAIN ? ACC : st == B_QUIET ? BG : KEY, col = st == B_MAIN ? ACC_INK : INK;
+  if (st == B_DANGER) fill = BG, col = BAD;
+  if (!on) fill = BG, col = LINE;
+  g.fillRoundRect(x, y, w, h, 10, fill);
+  if (st == B_DANGER || st == B_QUIET || !on) g.drawRoundRect(x, y, w, h, 10, st == B_DANGER && on ? BAD : LINE);
+  text(g, f ? f : &fM, x + w / 2, y + h / 2 + 1, lbl, col, textdatum_t::middle_center, w - 12);
+  if (on) reg(x, y, w, h, a, arg);
+}
+
+// A big light figure with its unit after it, standing on baseline y
+void bigNumber(lgfx::LovyanGFX& g, int x, int y, const char* num, const char* unit, uint32_t col) {
+  int wn = width(g, &fH, num);
+  text(g, &fH, x - 4, y, num, col, textdatum_t::baseline_left);
+  text(g, &fL, x + wn + 4, y, unit, DIM, textdatum_t::baseline_left);
+}
+
+void hairline(lgfx::LovyanGFX& g, int y, int x0 = 20, int x1 = W - 20) { g.drawFastHLine(x0, y, x1 - x0, LINE); }
+
+const char* typeName(uint8_t rt) {
+  switch (rt) {
+    case vble::REC_BATTERY_MONITOR: return tr("Battery monitor");
+    case vble::REC_BMS: return tr("Battery");
+    case vble::REC_ORION_XS: return "Orion XS";
+    case vble::REC_DCDC: return tr("DC-DC charger");
+    case vble::REC_SOLAR: return tr("Solar charger");
+    case vble::REC_AC_CHARGER: return tr("Charger");
+    case 0: return tr("Not heard yet");
+  }
+  return tr("Victron device");
+}
+
+void macText(char* out, size_t n, uint64_t m) {
+  snprintf(out, n, "%02X:%02X:%02X:%02X:%02X:%02X", (unsigned)(m >> 40 & 255), (unsigned)(m >> 32 & 255),
+           (unsigned)(m >> 24 & 255), (unsigned)(m >> 16 & 255), (unsigned)(m >> 8 & 255), (unsigned)(m & 255));
+}
+
+scr::Level worst(const scr::Dev* d, int n) {
+  scr::Level w = scr::L_OK;
+  for (int i = 0; i < n; i++) {
+    scr::Level l = scr::summary(d[i]).level;
+    if (l > w) w = l;
+  }
+  return w;
+}
+
+// ------------------------------------------------------------- overview ----
+
+const int HOME_LX = 30, HOME_RX = 270, HOME_BASE = 162;
+bool homePulse = false;  // the engine charges: "Engine charging" pulses
+
+// "Engine charging" and its dot, brightening and fading once every 1.6 s
+void enginePulse(lgfx::LovyanGFX& g, uint32_t ms, bool on) {
+  float t = on ? 0.5f - 0.5f * cosf((ms % 1600) * 6.2831853f / 1600) : 0;
+  g.fillRect(HOME_RX - 2, 18, W - HOME_RX - 6, 26, BG);
+  int lw = label(g, HOME_RX, 24, tr("Engine charging"), on ? mix(DIM, ACC, t) : DIM);
+  if (on) g.fillCircle(HOME_RX + lw + 13, 32, 5, mix(ACC_SOFT, ACC, 0.25f + 0.75f * t));
+}
+
+// Charging, discharging or idle, from the bank's current. Idle while the current stays within
+// ± the threshold; it takes 0.7 of the threshold to fall back to idle, so it does not flicker.
+enum BatMode : uint8_t { BM_IDLE, BM_CHARGING, BM_DISCHARGING };
+BatMode batMode = BM_IDLE;
+BatMode batteryMode(double a, double thr) {
+  const double back = thr * 0.7;
+  if (a > thr) batMode = BM_CHARGING;
+  else if (a < -thr) batMode = BM_DISCHARGING;
+  else if ((batMode == BM_CHARGING && a < back) || (batMode == BM_DISCHARGING && a > -back)) batMode = BM_IDLE;
+  return batMode;
+}
+
+// 45 min, 5 h 32 min, 3 d 4 h
+void duration(char* out, size_t n, double sec) {
+  long m = lround(sec / 60);
+  if (m < 60) snprintf(out, n, "%ld min", m);
+  else if (m < 48 * 60) snprintf(out, n, "%ld h %ld min", m / 60, m % 60);
+  else snprintf(out, n, "%ld %s %ld h", m / 1440, tr("d"), m % 1440 / 60);
+}
+
+void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, uint32_t ms) {
+  char t[96], u[64], v[64];
+  const int lx = HOME_LX, rx = HOME_RX, base = HOME_BASE;
+  // left: the battery bank's state of charge from the SmartShunt; its voltage, current, whether it
+  // charges, discharges or rests, and the time to go
+  label(g, lx, 24, tr("Service battery"));
+  scr::Shunt sh = scr::shunt(d, n);
+  if (!sh.found) {
+    text(g, &fM, lx, 110, tr("No SmartShunt"), DIM, textdatum_t::top_left);
+    text(g, &fS, lx, 140, tr("Add it under Menu"), DIM, textdatum_t::top_left, 200);
+  } else {
+    if (sh.hasA) {
+      BatMode bm = batteryMode(sh.amps, ui.idleTenths / 10.0);
+      const char* word = bm == BM_CHARGING ? tr("Charging") : bm == BM_DISCHARGING ? tr("Discharging") : tr("Idle");
+      label(g, lx, 46, word, bm == BM_CHARGING ? OK : bm == BM_DISCHARGING ? WARN : DIM);
+    }
+    if (sh.valid) snprintf(t, sizeof(t), "%ld", lround(sh.soc));
+    else snprintf(t, sizeof(t), "–");
+    bigNumber(g, lx, base, t, "%", !sh.valid ? DIM : sh.soc < 15 ? BAD : INK);
+    const int bw = 180;
+    g.fillRoundRect(lx, base + 16, bw, 6, 3, LINE);
+    if (sh.valid) {
+      int fw = (int)lround(bw * (sh.soc < 0 ? 0 : sh.soc > 100 ? 100 : sh.soc) / 100);
+      if (fw > 0) g.fillRoundRect(lx, base + 16, fw < 6 ? 6 : fw, 6, 3, sh.soc < 20 ? BAD : sh.soc < 40 ? WARN : ACC);
+    }
+    if (sh.hasV || sh.hasA) {
+      scr::fmt(u, sizeof(u), sh.hasV, sh.volts, 2, "V");
+      scr::fmt(v, sizeof(v), sh.hasA, sh.amps, fabs(sh.amps) < 99.95 ? 1 : 0, "A");
+      snprintf(t, sizeof(t), "%s · %s", u, v);
+      text(g, &fM, lx, base + 32, t, INK, textdatum_t::top_left, 200);
+    }
+    if (sh.hasTtg && batMode == BM_DISCHARGING) {  // the SmartShunt only knows it while discharging
+      duration(u, sizeof(u), sh.ttg);
+      snprintf(t, sizeof(t), tr("%s left"), u);
+      text(g, &fM, lx, base + 58, t, INK, textdatum_t::top_left, 200);
+    }
+    if (*sh.note) text(g, &fS, lx, base + 86, sh.note, levelColor(sh.level), textdatum_t::top_left, 200);
+    if (ui.voice) reg(0, 0, 240, CH, A_SAY);  // tap the figure: read the status aloud
+  }
+
+  g.drawFastVLine(240, 26, CH - 52, LINE);
+
+  // right: the Orion XS chargers together, charging while the engine runs
+  scr::Motor m = scr::motor(d, n);
+  homePulse = m.liveUnits && m.charging && !m.engineOff;
+  enginePulse(g, ms, homePulse);
+  if (!m.units) {
+    text(g, &fM, rx, 110, tr("No Orion XS"), DIM, textdatum_t::top_left);
+    text(g, &fS, rx, 140, tr("Add them under Menu"), DIM, textdatum_t::top_left, 190);
+  } else if (!m.liveUnits) {
+    bigNumber(g, rx, base, "–", "A", DIM);
+  } else if (m.engineOff) {
+    const char* off = tr("Engine off");  // the big font if it fits, else the middle one
+    if (width(g, &fL, off) <= 200) text(g, &fL, rx, 104, off, DIM, textdatum_t::top_left, 200);
+    else text(g, &fM, rx, 112, off, DIM, textdatum_t::top_left, 200);
+  } else {
+    // the big figure is all the Orion XS together
+    if (m.hasA) scr::fmt(t, sizeof(t), true, m.amps, fabs(m.amps) < 9.95 ? 1 : 0, "");
+    else snprintf(t, sizeof(t), "–");
+    bigNumber(g, rx, base, t, "A", m.charging ? INK : DIM);
+    scr::fmt(u, sizeof(u), m.hasW, m.watts, 0, "W");
+    snprintf(t, sizeof(t), "%s · %s", u, *m.state ? m.state : "–");
+    text(g, &fM, rx, base + 14, t, m.charging ? ACC : DIM, textdatum_t::top_left, 190);
+  }
+  if (*m.problem) {
+    text(g, &fS, rx, base + 40, m.problem, levelColor(m.level), textdatum_t::top_left, 190);
+  } else if (m.unitN > 1 && !m.engineOff) {
+    // what each one gives, so the sum above is plain: "2 units: 21,3 + 20,7 A"
+    t[0] = 0;
+    for (int i = 0; i < m.unitN; i++) {
+      scr::fmt(u, sizeof(u), true, m.unitAmps[i], fabs(m.unitAmps[i]) < 99.95 ? 1 : 0, "");
+      if (i) strncat(t, " + ", sizeof(t) - strlen(t) - 1);
+      strncat(t, u, sizeof(t) - strlen(t) - 1);
+    }
+    strncat(t, " A", sizeof(t) - strlen(t) - 1);
+    snprintf(v, sizeof(v), tr("%d units: %s"), m.unitN, t);
+    text(g, &fS, rx, base + 40, v, DIM, textdatum_t::top_left, 190);
+  }
+  // the starter battery: from the SmartShunt's aux input if it measures it, else what the Orion XS
+  // take in (they charge from the starter battery side)
+  bool st = sh.hasStarter || (m.liveUnits && m.hasIn);
+  if (st) {
+    scr::fmt(u, sizeof(u), true, sh.hasStarter ? sh.starterV : m.inV, 2, "V");
+    int uw = width(g, &fM, u);
+    text(g, &fS, rx, base + 63, tr("Starter battery"), DIM, textdatum_t::top_left, W - 20 - rx - uw - 10);
+    text(g, &fM, W - 20, base + 58, u, INK, textdatum_t::top_right);
+  }
+}
+
+// ------------------------------------------------------------- menu ----
+
+void header(lgfx::LovyanGFX& g, const char* title, bool back = true) {
+  int x = 22;
+  if (back) {
+    button(g, 10, 8, 112, 38, tr("‹ Back"), A_BACK, 0, B_QUIET);
+    x = 138;
+  }
+  text(g, &fM, x, 27, title, INK, textdatum_t::middle_left, W - x - 20);
+}
+
+// − value + at x, w wide
+void stepper(lgfx::LovyanGFX& g, int x, int y, int h, const char* value, Act dn, Act up, int w = 150) {
+  const int bw = 42, mid = w - 2 * bw - 6;
+  button(g, x, y, bw, h, "−", dn, 0, B_SOFT, &fL);
+  const lgfx::IFont* f = width(g, &fM, value) <= mid ? &fM : &fS;
+  text(g, f, x + w / 2, y + h / 2 + 1, value, INK, textdatum_t::middle_center, mid);
+  button(g, x + w - bw, y, bw, h, "+", up, 0, B_SOFT, &fL);
+}
+
+// Up and down in the header, when the list does not fit
+void listArrows(lgfx::LovyanGFX& g, const Ui& ui, int total, int rows, int x) {
+  if (total <= rows) return;
+  button(g, x, 8, 44, 38, "↑", A_UP, 0, B_SOFT, &fM, ui.scroll > 0);
+  button(g, x + 48, 8, 44, 38, "↓", A_DOWN, 0, B_SOFT, &fM, ui.scroll + rows < total);
+}
+
+void dot(lgfx::LovyanGFX& g, int x, int y, scr::Level l) {
+  if (l >= scr::L_WARN) g.fillCircle(x, y, 4, levelColor(l));
+}
+
+// Every device with its state and values, like the Cerbo's device list
+void menuList(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n) {
+  const int bs = 156, ba = 128, xs = W - 10 - bs, xa = xs - 8 - ba;
+  button(g, xs, 8, bs, 38, tr("Settings"), A_SETTINGS);
+  button(g, xa, 8, ba, 38, tr("+ Add"), A_ADD, 0, B_MAIN);
+  const int top = 54, rowH = 53, rows = (CH - top) / rowH;
+  listArrows(g, ui, n, rows, xa - 8 - 92);
+  if (n <= rows) text(g, &fM, 22, 27, tr("Devices"), INK, textdatum_t::middle_left, xa - 40);
+  hairline(g, top);
+  if (!n) {
+    text(g, &fM, W / 2, 130, tr("No devices yet"), DIM, textdatum_t::middle_center);
+    text(g, &fS, W / 2, 158, tr("Tap + Add"), DIM, textdatum_t::middle_center, W - 40);
+  }
+  for (int r = 0; r < rows && ui.scroll + r < n; r++) {
+    int i = ui.scroll + r, y = top + r * rowH;
+    scr::Summary s = scr::summary(d[i]);
+    dot(g, 26, y + 17, s.level);
+    int hw = width(g, &fM, s.head);
+    text(g, &fM, 38, y + 7, d[i].name, INK, textdatum_t::top_left, W - 58 - hw - 24);
+    text(g, &fM, W - 22, y + 7, s.head, levelColor(s.level, INK), textdatum_t::top_right);
+    text(g, &fS, 38, y + 31, s.line, s.level >= scr::L_WARN ? levelColor(s.level) : DIM, textdatum_t::top_left,
+         W - 60);
+    hairline(g, y + rowH);
+    reg(0, y, W, rowH, A_DEV, i);
+  }
+  if (*ui.msg) {
+    g.fillRoundRect(40, CH - 48, W - 80, 40, 10, INK);
+    text(g, &fS, W / 2, CH - 28, ui.msg, BG, textdatum_t::middle_center, W - 100);
+  }
+}
+
+void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n) {
+  if (ui.sel < 0 || ui.sel >= n) {
+    ui.view = V_LIST;
+    return;
+  }
+  const scr::Dev& x = d[ui.sel];
+  header(g, x.name);
+  hairline(g, 54);
+  char t[96];
+  scr::Summary s = scr::summary(x);
+  int y = 54;
+  const int rh = x.rt == vble::REC_BATTERY_MONITOR ? 34 : 38;  // the SmartShunt has one row more
+  auto line = [&](const char* k, const char* v, uint32_t c) {
+    text(g, &fS, 22, y + rh / 2 - 8, k, DIM, textdatum_t::top_left);
+    text(g, &fM, 160, y + rh / 2 - 10, v, c, textdatum_t::top_left, W - 180);
+    y += rh;
+    hairline(g, y);
+  };
+  line(tr("Type"), typeName(x.rt), INK);
+  line(tr("State"), s.head, levelColor(s.level, INK));
+  if (x.heard != scr::NEVER) {
+    snprintf(t, sizeof(t), "%d dBm", x.rssi);
+    line(tr("Signal"), t, x.rssi < -88 ? WARN : INK);
+    uint32_t sec = x.heard / 1000;
+    if (sec < 90) snprintf(t, sizeof(t), tr("%u s ago"), (unsigned)sec);
+    else snprintf(t, sizeof(t), tr("%u min ago"), (unsigned)((sec + 30) / 60));
+    line(tr("Last heard"), t, INK);
+  } else {
+    line(tr("Last heard"), tr("Not since start"), WARN);
+  }
+  text(g, &fS, 22, y + 12, s.line, s.level >= scr::L_WARN ? levelColor(s.level) : DIM, textdatum_t::top_left,
+       W - 44);
+  if (x.rt == vble::REC_BATTERY_MONITOR) {  // when the overview says the battery is idle
+    y += 34;
+    hairline(g, y);
+    // idle while the current, either way, is below this
+    text(g, &fM, 22, y + 19, tr("Idle below"), INK, textdatum_t::middle_left, 200);
+    scr::fmt(t, sizeof(t), true, ui.idleTenths / 10.0, 1, "A");
+    stepper(g, 230, y + 3, 32, t, A_IDLE_DN, A_IDLE_UP, 186);
+  }
+  g.fillRect(W - 10 - 190, 0, 200, 52, BG);  // Delete in the header, over the end of a long name
+  button(g, W - 10 - 186, 8, 186, 38, tr(ui.armed ? "Tap again to delete" : "Delete"), A_DELETE, 0,
+         ui.armed ? B_MAIN : B_DANGER);
+}
+
+void menuSettings(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
+  char t[96], v[32];
+  header(g, tr("Settings"));
+  hairline(g, 54);
+  // WiFi: off saves power; on for a while to add devices from a phone; always for the Cerbo
+  int y = 54;
+  text(g, &fM, 22, y + 8, "WiFi", INK, textdatum_t::top_left);
+  if (!in.wifiMode) snprintf(t, sizeof(t), "%s", tr("Off. Turn it on to use the web page."));
+  else if (in.apOn) snprintf(t, sizeof(t), tr("%s · password %s · 192.168.4.1"), in.apSsid, in.apPass);
+  else if (in.staOk) snprintf(t, sizeof(t), "%s · %s · %s.local", in.staSsid, in.ip, in.host);
+  else snprintf(t, sizeof(t), "%s", tr("Connecting …"));
+  text(g, &fS, 22, y + 37, t, in.wifiMode ? ACC : DIM, textdatum_t::top_left, W - 44);
+  if (in.wifiMode == 1) snprintf(v, sizeof(v), tr("On · %u min"), (unsigned)in.wifiMinutes);
+  else snprintf(v, sizeof(v), "%s", tr(in.wifiMode == 2 ? "Always on" : "Turn on"));
+  button(g, W - 20 - 168, y + 4, 168, 30, v, A_WIFI, 0, in.wifiMode ? B_MAIN : B_SOFT);
+  y += 57;
+  hairline(g, y);
+  // NMEA 2000 and language, side by side
+  text(g, &fM, 22, y + 19, "NMEA 2000", INK, textdatum_t::middle_left);
+  text(g, &fM, 226, y + 19, tr(in.n2kOn ? "On" : "Off"), in.n2kOn ? (in.n2kHeard ? ACC : WARN) : DIM,
+       textdatum_t::middle_right);
+  reg(0, y, 240, 38, A_N2K);
+  g.drawFastVLine(240, y + 7, 24, LINE);
+  text(g, &fM, 258, y + 19, tr("Language"), INK, textdatum_t::middle_left);
+  text(g, &fM, W - 22, y + 19, scr::langName(scr::lang), ACC, textdatum_t::middle_right);
+  reg(240, y, 240, 38, A_LANG);
+  y += 38;
+  // three rows alike: a name, − value +, and a button on the right
+  const int sx = 146, sw = 186, bx = 344, bw = W - 20 - bx, rh = 39, bh = 32;
+  auto row = [&](const char* name) {
+    hairline(g, y);
+    text(g, &fM, 22, y + rh / 2, name, INK, textdatum_t::middle_left, sx - 30);
+  };
+  // light: brightness, and day or night colours
+  row(tr("Light"));
+  snprintf(t, sizeof(t), "%u %%", ui.bright);
+  stepper(g, sx, y + 4, bh, t, A_DIM, A_BRIGHT, sw);
+  button(g, bx, y + 4, bw, bh, tr(ui.night ? "Night" : "Day"), A_THEME, 0, ui.night ? B_MAIN : B_SOFT);
+  y += rh;
+  // the screen goes dark when nobody touches it; and turning the picture
+  row(tr("Screen off"));
+  if (ui.sleepMin) snprintf(t, sizeof(t), tr("After %u min"), (unsigned)ui.sleepMin);
+  else snprintf(t, sizeof(t), "%s", tr("Never"));
+  stepper(g, sx, y + 4, bh, t, A_SLEEP_DN, A_SLEEP_UP, sw);
+  button(g, bx, y + 4, bw, bh, tr("Rotate"), A_FLIP);
+  y += rh;
+  // the voice: how loud, and on or off
+  row(tr("Voice"));
+  snprintf(t, sizeof(t), "%u %%", ui.volume);
+  stepper(g, sx, y + 4, bh, t, A_VOL_DN, A_VOL_UP, sw);
+  if (!in.voiceOk)
+    text(g, &fM, bx + bw / 2, y + rh / 2, tr("No sound"), DIM, textdatum_t::middle_center, bw);
+  else
+    button(g, bx, y + 4, bw, bh, tr(ui.voice ? "On" : "Off"), A_VOICE, 0, ui.voice ? B_MAIN : B_SOFT);
+  if (*ui.msg) {  // e.g. "Restarting …"
+    g.fillRoundRect(60, 96, W - 120, 60, 12, INK);
+    text(g, &fM, W / 2, 126, ui.msg, BG, textdatum_t::middle_center, W - 140);
+  }
+}
+
+void menuNear(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
+  header(g, tr("Add device"));
+  const int top = 54, rowH = 53, rows = (CH - top) / rowH;
+  listArrows(g, ui, in.nearN, rows, W - 10 - 92);
+  hairline(g, top);
+  if (!in.nearN) {
+    text(g, &fM, W / 2, 112, tr("No new Victron devices heard"), DIM, textdatum_t::middle_center, W - 40);
+    text(g, &fS, W / 2, 142, tr("Turn on Instant readout in VictronConnect"), DIM, textdatum_t::middle_center, W - 40);
+    text(g, &fS, W / 2, 164, tr("and bring the screen closer"), DIM, textdatum_t::middle_center, W - 40);
+    return;
+  }
+  for (int r = 0; r < rows && ui.scroll + r < in.nearN; r++) {
+    const Near& x = in.near[ui.scroll + r];
+    int y = top + r * rowH;
+    char t[96], m[24];
+    macText(m, sizeof(m), x.mac);
+    text(g, &fM, 22, y + 7, *x.name ? x.name : typeName(x.rt), x.readout ? INK : DIM, textdatum_t::top_left, 360);
+    if (x.readout) snprintf(t, sizeof(t), "%s · %s · %d dBm", typeName(x.rt), m, x.rssi);
+    else snprintf(t, sizeof(t), "%s · %s", m, tr("Instant readout is off"));
+    text(g, &fS, 22, y + 31, t, x.readout ? DIM : WARN, textdatum_t::top_left, W - 100);
+    if (x.readout) {
+      g.fillCircle(W - 40, y + rowH / 2, 16, ACC_SOFT);
+      text(g, &fM, W - 40, y + rowH / 2 + 1, "+", ACC, textdatum_t::middle_center);
+      reg(0, y, W, rowH, A_NEAR, ui.scroll + r);
+    }
+    hairline(g, y + rowH);
+  }
+}
+
+void menuKey(lgfx::LovyanGFX& g, const Ui& ui) {
+  char t[96];
+  snprintf(t, sizeof(t), tr("Key for %s"), ui.who);
+  header(g, t);
+  // where the key is in VictronConnect, with its words, and the MAC to check it is the same device
+  text(g, &fS, 22, 60, "VictronConnect › Product info › Encryption data › SHOW", DIM, textdatum_t::top_left, W - 44);
+  if (*ui.msg) {
+    text(g, &fS, 22, 80, ui.msg, levelColor(ui.msgLevel), textdatum_t::top_left, W - 44);
+  } else {
+    char mac[16];
+    snprintf(mac, sizeof(mac), "%012llx", (unsigned long long)(ui.mac & 0xFFFFFFFFFFFFULL));
+    snprintf(t, sizeof(t), tr("Type the Encryption Key · MAC %s"), mac);
+    text(g, &fS, 22, 80, t, INK, textdatum_t::top_left, W - 44);
+  }
+  // the key in groups of four, small letters as in VictronConnect, with the empty places marked
+  char shown[48] = "";
+  size_t len = strlen(ui.key), k = 0;
+  for (size_t i = 0; i < 32; i++) {
+    if (i && i % 4 == 0) shown[k++] = ' ';
+    shown[k++] = i < len ? ui.key[i] : '_';
+  }
+  shown[k] = 0;
+  text(g, &fM, W / 2, 114, shown, INK, textdatum_t::middle_center);
+  static const char K[] = "0123456789abcdef";
+  const int kw = 74, kh = 42, gap = 4, x0 = 9, y0 = 132;
+  for (int i = 0; i < 18; i++) {
+    int c = i % 6, r = i / 6, x = x0 + c * (kw + gap), y = y0 + r * (kh + gap);
+    if (i < 16) {
+      char s[2] = {K[i], 0};
+      button(g, x, y, kw, kh, s, A_KEYCH, K[i], B_SOFT, &fL);
+    } else if (i == 16) {
+      button(g, x, y, kw, kh, "←", A_KEYDEL, 0, B_SOFT, &fL);
+    } else {
+      button(g, x, y, kw, kh, "OK", A_KEYOK, 0, B_MAIN, &fM, len == 32);
+    }
+  }
+}
+
+void menu(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in) {
+  switch (ui.view) {
+    case V_DEVICE: menuDevice(g, ui, d, n); break;
+    case V_SETTINGS: menuSettings(g, ui, in); break;
+    case V_NEAR: menuNear(g, ui, in); break;
+    case V_KEY: menuKey(g, ui); break;
+    default: menuList(g, ui, d, n); break;
+  }
+}
+
+void tabs(lgfx::LovyanGFX& g, Page p, const scr::Dev* d, int n) {
+  const char* L[P_COUNT] = {tr("Overview"), tr("Menu")};
+  g.fillRect(0, CH, W, TAB_H, BG);
+  g.drawFastHLine(0, CH, W, LINE);
+  scr::Level bad = worst(d, n);  // something wrong: a dot on Menu
+  const int tw = W / P_COUNT;
+  for (int i = 0; i < P_COUNT; i++) {
+    int x = i * tw, wl = width(g, &fM, L[i]);
+    bool on = i == p;
+    text(g, &fM, x + tw / 2, CH + TAB_H / 2, L[i], on ? INK : DIM, textdatum_t::middle_center, tw - 8);
+    if (on) g.fillRoundRect(x + tw / 2 - wl / 2, CH + TAB_H - 10, wl, 3, 1, ACC);
+    if (i == P_MENU) dot(g, x + tw / 2 + wl / 2 + 12, CH + TAB_H / 2 - 6, bad);
+    reg(x, CH, tw, TAB_H, A_TAB, i);
+  }
+}
+
+uint8_t stepTo(uint8_t v, int dir, const uint8_t* steps, int n) {
+  int i = 0;
+  while (i < n - 1 && steps[i] < v) i++;
+  i += dir;
+  return steps[i < 0 ? 0 : i >= n ? n - 1 : i];
+}
+
+}  // namespace
+
+void loadFonts() {
+  static bool done = false;
+  if (done) return;
+  done = true;
+  wS.set(FONT_S, FONT_S_LEN), fS.loadFont(&wS);
+  wM.set(FONT_M, FONT_M_LEN), fM.loadFont(&wM);
+  wL.set(FONT_L, FONT_L_LEN), fL.loadFont(&wL);
+  wH.set(FONT_H, FONT_H_LEN), fH.loadFont(&wH);
+}
+
+void draw(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in, uint32_t ms) {
+  nb = 0;
+  homePulse = false;
+  th = ui.night ? &NIGHT : &DAY;
+  g.fillScreen(BG);
+  switch (ui.page) {
+    case P_HOME: home(g, ui, d, n, ms); break;
+    default: menu(g, ui, d, n, in); break;
+  }
+  tabs(g, ui.page, d, n);
+}
+
+bool pulsing() { return homePulse; }
+
+void drawPulse(lgfx::LovyanGFX& g, uint32_t ms, int& x, int& y, int& w, int& h) {
+  enginePulse(g, ms, homePulse);
+  x = HOME_RX - 2, y = 18, w = W - HOME_RX - 6, h = 26;
+}
+
+void splash(lgfx::LovyanGFX& g, const char* line, bool night) {
+  th = night ? &NIGHT : &DAY;
+  g.fillScreen(BG);
+  text(g, &fL, W / 2, H / 2 - 20, "Victron Display", INK, textdatum_t::middle_center);
+  text(g, &fM, W / 2, H / 2 + 26, line, DIM, textdatum_t::middle_center);
+}
+
+bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const Actions& a) {
+  const Btn* b = nullptr;
+  for (int i = nb - 1; i >= 0; i--)  // the last drawn lies on top
+    if (x >= btns[i].x && x < btns[i].x + btns[i].w && y >= btns[i].y && y < btns[i].y + btns[i].h) {
+      b = &btns[i];
+      break;
+    }
+  if (!b) return false;
+  static const uint8_t LIGHT[] = {5, 10, 20, 35, 50, 70, 100}, VOL[] = {10, 20, 35, 50, 70, 85, 100},
+                       SLEEP[] = {1, 2, 5, 10, 30, 0},  // minutes; 0 = never, after 30
+                       IDLE[] = {2, 5, 10, 20, 30, 50, 100};  // 0.1 A
+  bool keepMsg = false;
+  switch (b->act) {
+    case A_TAB:  // Menu always opens on the device list
+      ui.page = (Page)b->arg;
+      ui.view = V_LIST;
+      ui.scroll = 0;
+      break;
+    case A_SAY:
+      if (a.say) a.say();
+      return false;
+    case A_SETTINGS: ui.view = V_SETTINGS; break;
+    case A_WIFI:
+      if (a.wifi) a.wifi(in.wifiMode == 0 ? 1 : in.wifiMode == 1 ? 2 : 0);
+      break;
+    case A_N2K:
+      if (a.n2k) a.n2k(!in.n2kOn);
+      snprintf(ui.msg, sizeof(ui.msg), "%s", tr("Restarting …"));
+      ui.msgLevel = scr::L_INFO;
+      keepMsg = true;
+      break;
+    case A_LANG:
+      scr::lang = (scr::lang + 1) % scr::LANG_COUNT;  // English, Svenska, Suomi
+      ui.settingsChanged = true;
+      break;
+    case A_DIM: ui.bright = stepTo(ui.bright, -1, LIGHT, 7); ui.settingsChanged = true; break;
+    case A_BRIGHT: ui.bright = stepTo(ui.bright, 1, LIGHT, 7); ui.settingsChanged = true; break;
+    case A_FLIP: ui.flip = !ui.flip; ui.settingsChanged = true; break;
+    case A_THEME: ui.night = !ui.night; ui.settingsChanged = true; break;
+    case A_VOICE: ui.voice = !ui.voice; ui.settingsChanged = true; break;
+    case A_VOL_DN: ui.volume = stepTo(ui.volume, -1, VOL, 7); ui.settingsChanged = true; break;
+    case A_VOL_UP: ui.volume = stepTo(ui.volume, 1, VOL, 7); ui.settingsChanged = true; break;
+    case A_IDLE_DN: ui.idleTenths = stepTo(ui.idleTenths, -1, IDLE, 7); ui.settingsChanged = true; break;
+    case A_IDLE_UP: ui.idleTenths = stepTo(ui.idleTenths, 1, IDLE, 7); ui.settingsChanged = true; break;
+    case A_SLEEP_DN:
+    case A_SLEEP_UP: {
+      int i = 0;
+      while (i < 5 && SLEEP[i] != ui.sleepMin) i++;  // an unknown value counts as never
+      i += b->act == A_SLEEP_UP ? 1 : -1;
+      ui.sleepMin = SLEEP[i < 0 ? 0 : i > 5 ? 5 : i];
+      ui.settingsChanged = true;
+      break;
+    }
+    case A_BACK:
+      ui.view = ui.view == V_KEY ? V_NEAR : V_LIST;
+      ui.scroll = 0;
+      break;
+    case A_ADD: ui.view = V_NEAR; ui.scroll = 0; break;
+    case A_DEV: ui.view = V_DEVICE; ui.sel = b->arg; ui.armed = false; break;
+    case A_NEAR:
+      if (b->arg < in.nearN) {
+        const Near& x = in.near[b->arg];
+        ui.mac = x.mac;
+        snprintf(ui.who, sizeof(ui.who), "%s", *x.name ? x.name : typeName(x.rt));
+        ui.key[0] = 0;
+        ui.view = V_KEY;
+      }
+      break;
+    case A_KEYCH: {
+      size_t l = strlen(ui.key);
+      if (l < 32) ui.key[l] = (char)b->arg, ui.key[l + 1] = 0;
+      break;
+    }
+    case A_KEYDEL: {
+      size_t l = strlen(ui.key);
+      if (l) ui.key[l - 1] = 0;
+      break;
+    }
+    case A_KEYOK: {
+      if (strlen(ui.key) != 32 || !a.addDevice) return false;
+      uint8_t k[16];
+      for (int i = 0; i < 16; i++) {
+        auto hx = [](char c) { return c <= '9' ? c - '0' : c - 'a' + 10; };
+        k[i] = (uint8_t)(hx(ui.key[2 * i]) << 4 | hx(ui.key[2 * i + 1]));
+      }
+      const char* err = a.addDevice(ui.mac, k);
+      if (err) {
+        snprintf(ui.msg, sizeof(ui.msg), "%s", tr(err));
+        ui.msgLevel = scr::L_BAD;
+        keepMsg = true;
+      } else {
+        snprintf(ui.msg, sizeof(ui.msg), tr("%s added. The key fits."), ui.who);
+        ui.msgLevel = scr::L_OK;
+        keepMsg = true;
+        ui.view = V_LIST;
+        ui.scroll = 0;
+      }
+      break;
+    }
+    case A_DELETE:
+      if (!ui.armed) {
+        ui.armed = true;
+        return true;
+      }
+      if (a.deleteDevice && ui.sel >= 0 && ui.sel < n) a.deleteDevice(ui.sel);
+      ui.armed = false;
+      ui.view = V_LIST;
+      ui.scroll = 0;
+      break;
+    case A_UP: if (ui.scroll > 0) ui.scroll -= 3; if (ui.scroll < 0) ui.scroll = 0; break;
+    case A_DOWN: ui.scroll += 3; break;
+  }
+  if (b->act != A_DELETE) ui.armed = false;
+  if (!keepMsg && b->act != A_KEYCH && b->act != A_KEYDEL) ui.msg[0] = 0;
+  (void)d;
+  return true;
+}
+
+}  // namespace screen

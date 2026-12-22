@@ -1,0 +1,57 @@
+name: Build firmware
+# Every push to main builds the firmware for the Freenove FNK0104S and publishes a release named
+# after FW_VERSION in firmware/src/fw_version.h. The displays fetch releases/latest by themselves
+# (Settings, Update the display), so a new version reaches them only when that number is raised.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            firmware/.pio/libdeps
+          key: pio-${{ hashFiles('firmware/platformio.ini') }}
+      - name: Version
+        id: v
+        run: echo "ver=$(grep -oP 'FW_VERSION "\K[^"]+' firmware/src/fw_version.h)" >> "$GITHUB_OUTPUT"
+      - name: Tests
+        run: sudo apt-get install -y -qq libssl-dev && sh test/run_tests.sh
+      - name: Build
+        run: |
+          pip install -q platformio esptool
+          python3 firmware/web/build_web.py
+          pio run -d firmware -e fnk0104s
+      - name: Collect files
+        run: |
+          V=${{ steps.v.outputs.ver }}
+          mkdir -p out
+          echo "$V" > out/version.txt
+          BA=$(find ~/.platformio/packages/framework-arduinoespressif32* -name boot_app0.bin | head -1)
+          d=firmware/.pio/build/fnk0104s
+          cp $d/firmware.bin out/victron-display-fnk0104s-update.bin
+          python3 -m esptool --chip esp32s3 merge-bin -o out/victron-display-fnk0104s-full.bin --flash-size 16MB \
+            0x0 $d/bootloader.bin 0x8000 $d/partitions.bin 0xe000 $BA 0x10000 $d/firmware.bin
+          sh cerbo/build.sh "$PWD/tmp-new" && (cd tmp-new && zip -q ../out/cerbo-new.zip venus-data.tar.gz venus-runtime.tar.gz)
+          ls -l out
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.ver }}
+          name: Victron Display ${{ steps.v.outputs.ver }}
+          make_latest: true
+          body: |
+            Update from the display's web page: Settings, Update the display, Install.
+            Or choose victron-display-fnk0104s-update.bin there. A new board: flash victron-display-fnk0104s-full.bin at 0x0.
+            Cerbo: unzip cerbo-new.zip onto a USB stick.
+          files: out/*

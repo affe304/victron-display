@@ -1,0 +1,83 @@
+# Victron Display (Victron-skärm) 1.0.0
+
+Freenove FNK0104S (ESP32-S3, 4,0" pekskärm) som läser Victron-enheter via Bluetooth (Instant Readout)
+och visar dem. Den skickar också värdena på NMEA 2000 och till en Cerbo GX, precis som Victron WiFi Bridge
+(koden kommer därifrån). Den kan bara läsa enheterna, inte styra dem.
+
+**Inte provad på hårdvara.** Firmwaren bygger och testerna går igenom, men ingenting har körts på kortet.
+Se "Det här är inte kontrollerat" längst ner.
+
+## Skärmen
+- **Översikt**: servicebatteriets laddnivå (SoC) från SmartShunt med spänning och ström under, om det laddas (grönt),
+  laddas ur (gult) eller vilar (grått), och hur länge det räcker (TTG, bara när det laddas ur).
+  **Startbatteriet** visas nere till höger: från SmartShuntens aux-ingång om den är inställd på startbatteri
+  (den finns i instant readout), annars vad Orion XS mäter på ingången. Batteriet
+  "vilar" när strömmen åt något håll är under tröskeln, 1,0 A som standard. Den ställs in på SmartShuntens sida i
+  Meny (Vila under: 0,2 till 10 A). Det krävs 70 % av tröskeln för att gå tillbaka till vila, så ordet inte fladdrar.
+  Och **motorladdning**:
+  alla Orion XS ihop (den stora siffran är summan, raden under visar varje laddares ström, t.ex. "2 st: 21,3 + 20,8 A"),
+  effekt och läge, "Motor av" när motorn står. Medan motorn laddar pulserar "Motorladdning" och en blå prick.
+- **Meny**: enhetslista som på Cerbon. Varje rad visar läge och värden, med fel i rött. Tryck på en rad för detaljer.
+  Batterierna (SuperPack NG) visar felet i klartext, till exempel "E-B44 Säkerhetsspärr" eller "A-B01 Låg cellspänning".
+  Meny-fliken får en röd prick när något är fel.
+- **+ Lägg till** i enhetslistan: välj en Victron-enhet som hörs i närheten och skriv in nyckeln (0–9, A–F).
+  Skärmen provar nyckeln mot det enheten sänder innan den sparas.
+- **Inställningar**: WiFi, NMEA 2000, språk (engelska, svenska eller finska), ljus, dag- eller nattfärger,
+  skärmsläckare, vänd skärmen, röst och volym.
+- **Skärmsläckare** ("Skärm av"): efter 1, 2, 5 (standard), 10 eller 30 minuter utan tryck släcks skärmen, eller aldrig.
+  Första trycket tänder den bara (trycker inte på något) och visar Översikt. Den tänds också av sig själv vid ett nytt
+  larm eller fel, låg laddnivå, eller när motorn börjar ladda.
+- Utseendet är ljust och enkelt, i nordisk stil: varmvit botten, en blå färg, tunna linjer. Nattläget är samma sak i mörkt.
+
+## Rösten (engelska, även när skärmen är på svenska eller finska)
+- Tryck på laddnivån: "Battery at 78 percent. Engine charging, 42 amps."
+- Ett nytt fel eller larm sägs en gång: "Alarm. Battery 3, low cell voltage."
+- Laddnivån under 30, 20 och 10 % sägs en gång var.
+- Inget sägs de första 25 sekunderna efter start, medan enheterna hittas.
+
+Klippen är inspelade i förväg med Kokoro (rösten af_heart) och ligger i firmwaren, så det behövs inget internet.
+
+## WiFi
+WiFi är **av** som standard, eftersom det drar ström. Under Inställningar finns knappen WiFi:
+**Slå på** (på i 30 minuter, och längre så länge en telefon är ansluten eller webbsidan är öppen), **Alltid på**
+(behövs för Cerbon och uppdateringar från GitHub) och **Av**.
+Första gången, när inga enheter är tillagda, är WiFi på i 30 minuter av sig själv.
+
+När WiFi är på: anslut telefonen till **Victron-Display**, lösenord **victron123**, och öppna
+http://192.168.4.1. Där går det att lägga till enheter från skärmdumpar av VictronConnect, som i bryggan.
+
+## Koppla
+CAN-kort (SN65HVD230) för NMEA 2000: **CTX till GPIO21, CRX till GPIO14**, 3V3 och GND.
+GPIO21 och 14 sitter på kortets IO-kontakt (kontrollera på ditt kort). Andra pinnar kan väljas på webbsidan
+under NMEA 2000. NMEA 2000 slås på under Inställningar på skärmen (skärmen startar om).
+
+Högtalaren sitter i kortets högtalarkontakt.
+
+## Flasha
+Öppna https://espressif.github.io/esptool-js/ i Chrome, anslut kortet, tryck Connect, skriv adressen **0x0**,
+välj `victron-display-fnk0104s-full.bin` och tryck Program. Senare uppdateringar: `victron-display-fnk0104s-update.bin`
+på webbsidan under Inställningar, Uppdatera.
+
+## Felsöka
+Kortets USB-port är också en seriell port (115200). Där skrivs start och krascher ut, och man kan skicka
+`s` (status), `w` (WiFi på i 30 minuter), `x` (WiFi av), `n`/`o` (NMEA 2000 på/av, startar om).
+`pio run -e fnk0104s_debug` bygger en version som skriver ut varje steg i starten.
+
+## Bygga
+    cd firmware && pio run              (firmware)
+    sh test/run_tests.sh                 (avkodning, nycklar, skärmens och röstens logik)
+    sh test/render_screens.sh            (alla sidor som bilder i test/out, ritade med skärmens egen kod)
+    python3 tools/make_fonts.py          (typsnitt med åäö, från Inter)
+    python3 tools/make_voice.py          (röstklippen, med Kokoro)
+
+## Det här är inte kontrollerat
+- Provat på FNK0104S: start, WiFi (accesspunkten, av och på flera gånger) och omstarter, via den seriella porten.
+  Inte provat: vad skärmen visar, pekskärmen i liggande läge, skärmsläckaren, pulsen, TTG och vila/laddas, Bluetooth-enheter, NMEA 2000.
+- WiFi startar först som accesspunkt och med strömsparläget avstängt. Annars kraschade ESP32-S3:an
+  (cache-fel när radion väcktes) direkt efter start.
+- Högtalaren: pinnarna (MCLK 4, BCLK 5, WS 7, DOUT 8, förstärkare GPIO1 låg = på) och ljudkretsen ES8311 på
+  adress 0x18 kommer från Freenoves exempel för 2,8"- och 4,0"-korten. Svarar inte kretsen står det "Inget ljud"
+  under Inställningar.
+- GPIO21 och 14 för CAN-kortet: tagna från 2,8"-kortets IO-kontakt.
+- Felkoderna E-Bnn antas vara samma nummer som batteriet skickar. Larmens ordning (W/A-B01 till B09) följer bryggan.
+- Att uppdatera från GitHub kräver ett repo (affe304/victron-display) som inte finns än.

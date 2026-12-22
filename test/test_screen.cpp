@@ -1,0 +1,134 @@
+// What the screen and the voice make of the values. Plain C++:
+// What the screen and the voice make of the values. Plain C++, see test/run_tests.sh
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "announce.h"
+#include "screen_model.h"
+
+static int bad = 0, ok = 0;
+#define CHECK(x) do { if (x) ok++; else { bad++; printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
+
+struct Pack {
+  uint8_t b[16] = {};
+  void put(int start, int n, uint32_t v) { for (int i = 0; i < n; i++) if (v >> i & 1) b[(start + i) >> 3] |= 1 << ((start + i) & 7); }
+};
+static uint32_t s16(double v, double k) { return (uint16_t)(int16_t)lround(v / k); }
+struct Holder { vble::Decoded dec; Pack p; scr::Dev d; };
+static Holder H[32];
+static int nh = 0;
+static scr::Dev mk(const char* name, uint8_t rt, const Pack& p, uint32_t age = 1000) {
+  Holder& h = H[nh++];
+  h.p = p;
+  bool psu = false;
+  vble::decode(rt, h.p.b, 16, psu, h.dec);
+  h.d.name = name; h.d.rt = rt; h.d.age = age; h.d.heard = age; h.d.dec = &h.dec; h.d.plain = h.p.b; h.d.plainLen = 16;
+  return h.d;
+}
+static Pack shunt(double soc) {
+  Pack p; p.put(0, 16, 0xFFFF); p.put(16, 16, s16(13.2, .01)); p.put(64, 2, 3); p.put(66, 22, (uint32_t)(-5000) & 0x3FFFFF);
+  p.put(88, 20, 100); p.put(108, 10, (uint32_t)lround(soc * 10)); return p;
+}
+static Pack xs(int st, int err, double io, uint32_t off) {
+  Pack p; p.put(0, 8, st); p.put(8, 8, err); p.put(16, 16, s16(14.1, .01)); p.put(32, 16, s16(io, .1)); p.put(48, 16, 1390);
+  p.put(64, 16, 230); p.put(80, 32, off); return p;
+}
+static Pack bms(int err, int k = -1, int lvl = 1, int atd = 1) {
+  Pack p; p.put(0, 8, err); p.put(8, 16, 0xFFFF); p.put(24, 16, s16(13.3, .01)); p.put(40, 16, s16(-3.1, .1));
+  p.put(56, 2, 1); p.put(58, 2, 1); p.put(60, 2, atd); p.put(62, 2, 2);
+  for (int i = 0; i < 9; i++) p.put(72 + 2 * i, 2, i == k ? lvl : 1);
+  p.put(90, 10, 790); p.put(100, 20, 120); p.put(120, 7, 58); return p;
+}
+static bool has(const ann::Out& o, uint8_t id) { for (int i = 0; i < o.n; i++) if (o.ids[i] == id) return true; return false; }
+
+int main() {
+  char t[64];
+  scr::fmt(t, sizeof(t), true, -1234.56, 1, "W"); CHECK(!strcmp(t, "−1 234,6 W"));
+  scr::fmt(t, sizeof(t), true, -0.04, 1, "A"); CHECK(!strcmp(t, "0,0 A"));
+  scr::fmt(t, sizeof(t), false, 0, 1, "V"); CHECK(!strcmp(t, "– V"));
+
+  // batteries: the most important message wins
+  scr::BatState b = scr::battery(mk("B", 0x0A, bms(0)));
+  CHECK(b.level == scr::L_OK && !strcmp(b.head, "OK") && strstr(b.line, "79 %") && strstr(b.line, "18 °C"));
+  b = scr::battery(mk("B", 0x0A, bms(44, 6, 2)));
+  CHECK(b.level == scr::L_BAD && strstr(b.line, "E-B44"));
+  b = scr::battery(mk("B", 0x0A, bms(0, 0, 3)));
+  CHECK(b.level == scr::L_BAD && strstr(b.line, "A-B01") && strstr(b.line, "Low cell voltage"));
+  b = scr::battery(mk("B", 0x0A, bms(0, 6, 2)));
+  CHECK(b.level == scr::L_WARN && strstr(b.line, "W-B07"));
+  b = scr::battery(mk("B", 0x0A, bms(0, -1, 1, 2)));
+  CHECK(b.level == scr::L_WARN && !strcmp(b.head, "Discharge off"));
+  b = scr::battery(mk("B", 0x0A, bms(0), 60000));
+  CHECK(b.level == scr::L_BAD && !strcmp(b.head, "Not heard") && strstr(b.line, "60 s"));
+  scr::Dev w = mk("B", 0x0A, bms(0)); w.wrongKey = true;
+  CHECK(scr::battery(w).level == scr::L_BAD);
+  scr::lang = scr::LANG_SV;
+  b = scr::battery(mk("B", 0x0A, bms(0, 0, 3)));
+  CHECK(!strcmp(b.head, "Larm") && strstr(b.line, "Låg cellspänning"));
+  scr::lang = scr::LANG_FI;
+  b = scr::battery(mk("B", 0x0A, bms(0, 0, 3)));
+  CHECK(!strcmp(b.head, "Hälytys") && strstr(b.line, "Matala kennojännite"));
+  CHECK(!strcmp(scr::stateText(5), "Ylläpito") && !strcmp(scr::langName(scr::LANG_FI), "Suomi"));
+  scr::lang = scr::LANG_EN;
+
+  // the Orion XS together
+  scr::Dev d[4] = {mk("S", 0x02, shunt(78.4)), mk("X1", 0x0F, xs(3, 0, 21.3, 0)), mk("X2", 0x0F, xs(4, 0, 20.8, 0)),
+                   mk("T", 0x04, Pack())};
+  scr::Motor m = scr::motor(d, 4);
+  CHECK(m.units == 2 && m.liveUnits == 2 && m.charging && fabs(m.amps - 42.1) < 0.01 && strstr(m.state, "Bulk / Absorption"));
+  d[1] = mk("X1", 0x0F, xs(0, 0, 0, 0x80)); d[2] = mk("X2", 0x0F, xs(0, 0, 0, 0x01));
+  m = scr::motor(d, 4);
+  CHECK(m.engineOff && !m.charging && m.hasIn && fabs(m.inV - 13.9) < 0.01);
+  d[2] = mk("X2", 0x0F, xs(3, 17, 10, 0));
+  m = scr::motor(d, 4);
+  CHECK(m.charging && !m.engineOff && m.level == scr::L_BAD && strstr(m.problem, "Charger too hot"));
+  d[2].age = scr::NEVER;
+  m = scr::motor(d, 4);
+  CHECK(m.liveUnits == 1 && m.level == scr::L_WARN && strstr(m.problem, "X2"));
+
+  scr::Shunt s = scr::shunt(d, 4);
+  CHECK(s.found && s.valid && fabs(s.soc - 78.4) < 0.01);
+
+  // the voice
+  d[1] = mk("X1", 0x0F, xs(3, 0, 21.3, 0)); d[2] = mk("X2", 0x0F, xs(3, 0, 20.8, 0));
+  ann::Out o;
+  ann::status(d, 4, o);
+  CHECK(o.n == 6 && o.ids[0] == V_BATTERY_AT && o.ids[1] == 78 && o.ids[2] == V_PERCENT && o.ids[3] == V_ENGINE_CHARGING &&
+        o.ids[4] == 42 && o.ids[5] == V_AMPS);
+
+  scr::Dev e[6] = {mk("S", 0x02, shunt(35)), mk("B1", 0x0A, bms(0)), mk("B2", 0x0A, bms(0)), mk("X1", 0x0F, xs(3, 0, 20, 0)),
+                   mk("B3", 0x0A, bms(0)), mk("B4", 0x0A, bms(0))};
+  uint64_t macs[6] = {1, 2, 3, 4, 5, 6};
+  ann::Watch wa;
+  o = ann::Out(); ann::watch(wa, e, macs, 6, true, o); CHECK(o.n == 0);  // all well: quiet
+  e[4] = mk("B3", 0x0A, bms(0, 0, 3));                                    // battery 3 in alarm
+  o = ann::Out(); ann::watch(wa, e, macs, 6, true, o);
+  CHECK(o.n == 4 && o.ids[0] == V_ALARM && o.ids[1] == V_BATTERY && o.ids[2] == 3 && o.ids[3] == V_LOW_CELL);
+  o = ann::Out(); ann::watch(wa, e, macs, 6, true, o); CHECK(o.n == 0);   // said once
+  e[3] = mk("X1", 0x0F, xs(2, 17, 0, 0));                                 // charger 1 fault
+  o = ann::Out(); ann::watch(wa, e, macs, 6, true, o);
+  CHECK(o.n == 4 && o.ids[0] == V_ERROR && o.ids[1] == V_CHARGER && o.ids[2] == 1 && o.ids[3] == V_CHARGER_FAULT);
+  e[0] = mk("S", 0x02, shunt(29.5));                                      // below 30 %
+  o = ann::Out(); ann::watch(wa, e, macs, 6, true, o);
+  CHECK(has(o, V_BATTERY_AT) && has(o, 30) && !has(o, V_WARNING));       // 29.5 rounds to 30
+  e[0] = mk("S", 0x02, shunt(31));                                        // back up a little: no repeat
+  o = ann::Out(); ann::watch(wa, e, macs, 6, true, o); CHECK(o.n == 0);
+  e[0] = mk("S", 0x02, shunt(29));
+  o = ann::Out(); ann::watch(wa, e, macs, 6, true, o); CHECK(o.n == 0);
+  e[0] = mk("S", 0x02, shunt(9));
+  o = ann::Out(); ann::watch(wa, e, macs, 6, true, o); CHECK(has(o, V_WARNING) && has(o, 9));
+  // never heard since the start: not announced
+  scr::Dev q[1] = {mk("B9", 0x0A, bms(0))}; q[0].age = scr::NEVER; q[0].dec = nullptr;
+  uint64_t qm[1] = {9};
+  ann::Watch wq;
+  o = ann::Out(); ann::watch(wq, q, qm, 1, true, o); CHECK(o.n == 0);
+  // heard, then silent
+  q[0] = mk("B9", 0x0A, bms(0));
+  o = ann::Out(); ann::watch(wq, q, qm, 1, true, o); CHECK(o.n == 0);
+  q[0].age = 25000;
+  o = ann::Out(); ann::watch(wq, q, qm, 1, true, o); CHECK(o.n == 4 && o.ids[3] == V_NOT_HEARD);
+
+  printf("%d passed, %d failed\n", ok, bad);
+  return bad != 0;
+}
