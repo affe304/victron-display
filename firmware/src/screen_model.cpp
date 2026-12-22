@@ -332,6 +332,51 @@ Motor motor(const Dev* d, int n) {
   return m;
 }
 
+Solar solar(const Dev* d, int n) {
+  Solar o;
+  const char* states[4] = {};
+  int ns = 0;
+  for (int i = 0; i < n; i++) {
+    const Dev& x = d[i];
+    if (x.rt != vble::REC_SOLAR) continue;
+    o.units++;
+    char t[96];
+    if (!live(x)) {
+      Level lv;
+      char head[32], line[96];
+      silent(x, lv, head, sizeof(head), line, sizeof(line));
+      snprintf(t, sizeof(t), "%s: %s", x.name, head);
+      append(o.problem, sizeof(o.problem), t);
+      if (o.level < L_WARN) o.level = L_WARN;
+      continue;
+    }
+    o.liveUnits++;
+    double v, st = 0, err = 0;
+    if (get(x, "/Yield/Power", v)) o.watts += v, o.hasW = true;
+    if (get(x, "/History/Daily/0/Yield", v)) o.yieldKWh += v, o.hasYield = true;
+    if (get(x, "/Dc/0/Current", v)) o.amps += v, o.hasA = true;
+    if (get(x, "/ErrorCode", err) && err != 0) {
+      char e[80];
+      chargerError(e, sizeof(e), (int)err);
+      snprintf(t, sizeof(t), "%s: %s", x.name, e);
+      append(o.problem, sizeof(o.problem), t);
+      o.level = L_BAD;
+    }
+    if (get(x, "/State", st)) {
+      if (charging((int)st)) o.charging = true;
+      const char* name = stateText((int)st);
+      bool dup = false;
+      for (int k = 0; k < ns; k++) dup |= !strcmp(states[k], name);
+      if (!dup && ns < 4) states[ns++] = name;
+    }
+  }
+  for (int k = 0; k < ns; k++) {  // "Bulk / Absorption", like the Orion XS
+    size_t l = strlen(o.state);
+    snprintf(o.state + l, sizeof(o.state) - l, "%s%s", k ? " / " : "", states[k]);
+  }
+  return o;
+}
+
 Charger charger(const Dev& d) {
   Charger c{};
   c.level = L_OK;

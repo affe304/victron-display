@@ -63,6 +63,18 @@ struct Motor {
 };
 Motor motor(const Dev* d, int n);
 
+// All solar chargers together, for the solar page
+struct Solar {
+  int units = 0, liveUnits = 0;
+  bool charging = false;
+  bool hasW = false, hasYield = false, hasA = false;
+  double watts = 0, yieldKWh = 0, amps = 0;  // PV power, today's yield, current to the battery
+  char state[48] = "";
+  char problem[96] = "";
+  Level level = L_OK;
+};
+Solar solar(const Dev* d, int n);
+
 // One charger on the Laddare page
 struct Charger {
   Level level;

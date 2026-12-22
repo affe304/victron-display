@@ -17,14 +17,20 @@ Se "Det här är inte kontrollerat" längst ner.
   Och **motorladdning**:
   alla Orion XS ihop (den stora siffran är summan, raden under visar varje laddares ström, t.ex. "2 st: 21,3 + 20,8 A"),
   effekt och läge, "Motor av" när motorn står. Medan motorn laddar pulserar "Motorladdning" och en blå prick.
-- **Historik** (fliken mellan Översikt och Meny), som Victrons VRM: välj **SoC**, **V** (servicebatteriet, och
-  startbatteriet i grått), **A** (laddning grönt, urladdning brunt) eller **Motor** (Orion XS), över **24 h**,
+- **Sol** (en egen flik efter Översikt, som bara finns när en solcellsregulator är tillagd i Meny): alla
+  regulatorer ihop. Effekten nu (W) stort, läget (Bulk, Absorption, Float), strömmen till batteriet och dagens
+  skörd (kWh, regulatorernas egen räknare). Till höger de senaste 24 timmarna ur historiken med skörd och högsta
+  effekt; tryck på grafen för att öppna den stort under Historik. Är en regulator tyst eller har fel står det under.
+  Tas den sista regulatorn bort försvinner fliken och knappen Sol under Historik.
+- **Historik** (fliken före Meny), som Victrons VRM: välj **SoC**, **V** (servicebatteriet, och
+  startbatteriet i grått), **A** (laddning grönt, urladdning brunt), **Motor** (Orion XS) eller **Sol** (när en
+  regulator finns), över **24 h**,
   **7 d** eller **30 d**. Ljusgrön bakgrund där motorn laddade. Under grafen: lägst och högst, eller laddade och
   förbrukade Ah och de högsta strömmarna för perioden. Var 5:e minut sparas medelvärdet av varje sekund, och för
   spänning, ström, motorladdning och solkraft även den lägsta och högsta sekunden: en kort topp syns som ett
   ljust streck i grafen och kommer aldrig bort. Laddade och förbrukade Ah räknas sekund för sekund. Sparas i kortets
-  lediga flashminne (räcker cirka 10 månader) och finns kvar efter omstart och uppdatering. Solkraft (alla
-  solcellsregulatorer ihop) sparas redan; en egen knapp för den kommer när en regulator läggs till. Klockan tas från NMEA 2000 (PGN 126992, från GPS eller plotter) eller
+  lediga flashminne (räcker cirka 10 månader) och finns kvar efter omstart och uppdatering. Solkraften
+  (alla regulatorer ihop) sparas hela tiden, så grafen har värden från första stund en regulator finns. Klockan tas från NMEA 2000 (PGN 126992, från GPS eller plotter) eller
   från internet. Utan klocka räknas punkterna bakåt 5 minuter styck, så tid då skärmen var avstängd trycks ihop.
 - **Meny**: enhetslista som på Cerbon. Varje rad visar läge och värden, med fel i rött. Tryck på en rad för detaljer.
   Batterierna (SuperPack NG) visar felet i klartext, till exempel "E-B44 Säkerhetsspärr" eller "A-B01 Låg cellspänning".

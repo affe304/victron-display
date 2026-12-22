@@ -13,11 +13,11 @@ using lgfx::textdatum_t;
 using scr::tr;
 
 // Nordic and plain: a warm paper white, one blue, thin lines instead of boxes. Night: the same, dark.
-struct Theme { uint32_t bg, line, ink, dim, acc, accInk, accSoft, ok, warn, bad, key; };
+struct Theme { uint32_t bg, line, ink, dim, acc, accInk, accSoft, ok, warn, bad, key, sun; };
 constexpr Theme DAY{0xF4F2EDU, 0xD9D5CBU, 0x1B2328U, 0x6B747AU, 0x1D4F91U, 0xFFFFFFU, 0xE2E9F2U,
-                    0x2F7D53U, 0xB26A00U, 0xC23B2EU, 0xE7E3DBU};
+                    0x2F7D53U, 0xB26A00U, 0xC23B2EU, 0xE7E3DBU, 0xC99A1EU};
 constexpr Theme NIGHT{0x0D1317U, 0x27323AU, 0xE6EBEEU, 0x8A969DU, 0x86ADDBU, 0x0D1317U, 0x1B2B3CU,
-                      0x6FBF91U, 0xE2A65BU, 0xEE7B6FU, 0x1F2930U};
+                      0x6FBF91U, 0xE2A65BU, 0xEE7B6FU, 0x1F2930U, 0xE6C35CU};
 const Theme* th = &DAY;
 #define BG (th->bg)
 #define LINE (th->line)
@@ -30,6 +30,7 @@ const Theme* th = &DAY;
 #define WARN (th->warn)
 #define BAD (th->bad)
 #define KEY (th->key)
+#define SUN (th->sun)  // the solar graph
 
 lgfx::PointerWrapper wS, wM, wL, wH;
 lgfx::VLWfont fS, fM, fL, fH;
@@ -38,7 +39,7 @@ lgfx::VLWfont fS, fM, fL, fH;
 // Every page registers its buttons while it is drawn; press() looks them up.
 enum Act : uint8_t {
   A_TAB, A_SAY, A_SETTINGS, A_WIFI, A_N2K, A_LANG, A_DIM, A_BRIGHT, A_FLIP, A_THEME, A_VOICE, A_VOL_DN, A_VOL_UP,
-  A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_ALARM_DN, A_ALARM_UP, A_HIST_Q, A_HIST_RANGE, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
+  A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_ALARM_DN, A_ALARM_UP, A_HIST_Q, A_HIST_RANGE, A_SOLAR_GRAPH, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
   A_KBDEL, A_KBSHIFT, A_KBSYM, A_KBOK, A_UPD_CHECK, A_UPD_INSTALL, A_BACK, A_ADD, A_DEV, A_NEAR, A_KEYCH, A_KEYDEL, A_KEYOK, A_DELETE, A_UP, A_DOWN
 };
 struct Btn { int16_t x, y, w, h; Act act; int16_t arg; };
@@ -117,15 +118,20 @@ void button(lgfx::LovyanGFX& g, int x, int y, int w, int h, const char* lbl, Act
   if (!on) fill = BG, col = LINE;
   g.fillRoundRect(x, y, w, h, 10, fill);
   if (st == B_DANGER || st == B_QUIET || !on) g.drawRoundRect(x, y, w, h, 10, st == B_DANGER && on ? BAD : LINE);
-  text(g, f ? f : &fM, x + w / 2, y + h / 2 + 1, lbl, col, textdatum_t::middle_center, w - 12);
+  text(g, f ? f : &fM, x + w / 2, y + h / 2 + 1, lbl, col, textdatum_t::middle_center, w - 6);
   if (on) reg(x, y, w, h, a, arg);
 }
 
-// A big light figure with its unit after it, standing on baseline y
-void bigNumber(lgfx::LovyanGFX& g, int x, int y, const char* num, const char* unit, uint32_t col) {
-  int wn = width(g, &fH, num);
+// A big light figure with its unit after it, standing on baseline y. Narrowed to maxW with the
+// unit if it is wider (100 %, 1240 W), so it never runs into the line in the middle.
+void bigNumber(lgfx::LovyanGFX& g, int x, int y, const char* num, const char* unit, uint32_t col, int maxW = 206) {
+  int wn = width(g, &fH, num), wu = width(g, &fL, unit);
+  float k = 1;
+  if (wn + 4 + wu > maxW) k = (float)(maxW - 4 - wu) / wn, k = k < 0.6f ? 0.6f : k;
+  g.setTextSize(k);
   text(g, &fH, x - 4, y, num, col, textdatum_t::baseline_left);
-  text(g, &fL, x + wn + 4, y, unit, DIM, textdatum_t::baseline_left);
+  g.setTextSize(1);
+  text(g, &fL, x + (int)(wn * k) + 4, y, unit, DIM, textdatum_t::baseline_left);
 }
 
 void hairline(lgfx::LovyanGFX& g, int y, int x0 = 20, int x1 = W - 20) { g.drawFastHLine(x0, y, x1 - x0, LINE); }
@@ -180,6 +186,12 @@ BatMode batteryMode(double a, double thr) {
   else if (a < -thr) batMode = BM_DISCHARGING;
   else if ((batMode == BM_CHARGING && a < back) || (batMode == BM_DISCHARGING && a > -back)) batMode = BM_IDLE;
   return batMode;
+}
+
+// 820 Wh, 1,24 kWh
+void energy(char* out, size_t n, double wh) {
+  if (wh < 999.5) scr::fmt(out, n, true, wh, 0, "Wh");
+  else scr::fmt(out, n, true, wh / 1000, wh < 99950 ? 2 : 0, "kWh");
 }
 
 // 45 min, 5 h 32 min, 3 d 4 h
@@ -248,7 +260,7 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
     text(g, &fM, rx, 110, tr("No Orion XS"), DIM, textdatum_t::top_left);
     text(g, &fS, rx, 140, tr("Add them under Menu"), DIM, textdatum_t::top_left, 190);
   } else if (!m.liveUnits) {
-    bigNumber(g, rx, base, "–", "A", DIM);
+    bigNumber(g, rx, base, "–", "A", DIM, W - 14 - rx);
   } else if (m.engineOff) {
     const char* off = tr("Engine off");  // the big font if it fits, else the middle one
     if (width(g, &fL, off) <= 200) text(g, &fL, rx, 104, off, DIM, textdatum_t::top_left, 200);
@@ -257,7 +269,7 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
     // the big figure is all the Orion XS together
     if (m.hasA) scr::fmt(t, sizeof(t), true, m.amps, fabs(m.amps) < 9.95 ? 1 : 0, "");
     else snprintf(t, sizeof(t), "–");
-    bigNumber(g, rx, base, t, "A", m.charging ? INK : DIM);
+    bigNumber(g, rx, base, t, "A", m.charging ? INK : DIM, W - 14 - rx);
     scr::fmt(u, sizeof(u), m.hasW, m.watts, 0, "W");
     snprintf(t, sizeof(t), "%s · %s", u, *m.state ? m.state : "–");
     text(g, &fM, rx, base + 14, t, m.charging ? ACC : DIM, textdatum_t::top_left, 190);
@@ -297,7 +309,7 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
 // ------------------------------------------------------------- history ----
 
 hist::Series hs;  // what the history page draws; made again when something changed
-struct HistKey { uint8_t q = 255, range = 255; uint32_t count = 0, slot = 0; } histKey;
+struct HistKey { uint8_t q = 255, range = 255; int cols = 0; uint32_t count = 0, slot = 0; } histKey;
 const uint32_t RANGE_S[3] = {24 * 3600, 7 * 24 * 3600, 30 * 24 * 3600};
 
 // A round step for the scale of a graph
@@ -306,55 +318,48 @@ float niceStep(float span) {
   return (m < 1.5f ? 1 : m < 3.5f ? 2 : m < 7.5f ? 5 : 10) * p;
 }
 
-void history(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
-  char t[96], u[32], v[32];
-  // what to show, and over how long
-  // (solar power is kept too, Q_PV; its button comes when a solar charger is added)
-  static const char* const QN[hist::Q_PV] = {"SoC", "V", "A", "Engine"};
-  static const int QW[hist::Q_PV] = {58, 46, 46, 100};
-  const int rw = 58;
-  for (int i = 0, x = 10; i < hist::Q_PV; x += QW[i++] + 6)
-    button(g, x, 8, QW[i], 36, tr(QN[i]), A_HIST_Q, i, ui.histQ == i ? B_MAIN : B_SOFT,
-           width(g, &fM, tr(QN[i])) <= QW[i] - 14 ? &fM : &fS);
+// One quantity over 24 h, 7 or 30 days in the box x0..x1, y0..y1, with its scale at the left and the
+// time under it. False when there is nothing saved yet. hs holds the figures for the line under it.
+bool graph(lgfx::LovyanGFX& g, uint8_t q, uint8_t range, int x0, int x1, int y0, int y1, const Info& in) {
   static const char* const RN[3] = {"24 h", "7 d", "30 d"};
-  for (int i = 0; i < 3; i++)
-    button(g, W - 10 - (3 - i) * rw - (2 - i) * 6, 8, rw, 36, tr(RN[i]), A_HIST_RANGE, i,
-           ui.histRange == i ? B_MAIN : B_SOFT);
-
-  const int x0 = 52, x1 = W - 14, y0 = 58, y1 = 214, cols = x1 - x0;
-  uint32_t rangeS = RANGE_S[ui.histRange < 3 ? ui.histRange : 0];
+  char t[64], u[32];
+  const int cols = x1 - x0;
+  if (range > 2) range = 0;
+  uint32_t rangeS = RANGE_S[range];
   // made again for another choice, a new record, or every 5 minutes as time goes by
   uint32_t slot = in.unixNow / hist::PERIOD_S;
-  if (histKey.q != ui.histQ || histKey.range != ui.histRange || histKey.count != in.histCount || histKey.slot != slot) {
-    hist::series((hist::Qty)ui.histQ, rangeS, in.unixNow, cols, hs);
-    histKey = {ui.histQ, ui.histRange, in.histCount, slot};
+  if (histKey.q != q || histKey.range != range || histKey.cols != cols || histKey.count != in.histCount ||
+      histKey.slot != slot) {
+    hist::series((hist::Qty)q, rangeS, in.unixNow, cols, hs);
+    histKey = {q, range, cols, in.histCount, slot};
   }
-  if (!hs.any) {
-    text(g, &fM, W / 2, 120, tr("No history yet"), DIM, textdatum_t::middle_center);
-    text(g, &fS, W / 2, 148, tr("A point is saved every 5 minutes."), DIM, textdatum_t::middle_center, W - 40);
-    return;
-  }
+  if (!hs.any) return false;
   // the scale
   float lo, hi;
-  if (ui.histQ == hist::Q_SOC) lo = 0, hi = 100;
-  else if (ui.histQ == hist::Q_V) {
+  if (q == hist::Q_SOC) lo = 0, hi = 100;
+  else if (q == hist::Q_V) {
     lo = floorf(hs.min * 2 - 0.4f) / 2, hi = ceilf(hs.max * 2 + 0.4f) / 2;
-  } else if (ui.histQ == hist::Q_A) {
+  } else if (q == hist::Q_A) {
     lo = hs.min < 0 ? hs.min * 1.1f : 0, hi = hs.max > 0 ? hs.max * 1.1f : 0;
     if (hi - lo < 10) hi = lo + 10;
   } else {
-    lo = 0, hi = hs.max > 9 ? hs.max * 1.1f : 10;
+    float least = q == hist::Q_PV ? 50 : 10;
+    lo = 0, hi = hs.max > least * 0.9f ? hs.max * 1.1f : least;
   }
   float step = niceStep(hi - lo);
+  if (y1 - y0 < 120) step = niceStep((hi - lo) / 2) * 1;  // a small graph: fewer lines
+  if (y1 - y0 < 120 && (hi - lo) / step > 3) step *= 2;
   lo = floorf(lo / step) * step, hi = ceilf(hi / step) * step;
   auto Y = [&](float val) { return y1 - (int)lroundf((val - lo) / (hi - lo) * (y1 - y0)); };
   // when the engine charged: a pale green behind
-  uint32_t charge = mix(BG, OK, 0.16f);
-  for (int i = 0, last = -100; i < hs.cols; i++)
-    if (hs.charging[i]) {
-      for (int k = i - last <= 12 ? last + 1 : i; k <= i; k++) g.drawFastVLine(x0 + k, y0, y1 - y0, charge);
-      last = i;
-    }
+  if (q != hist::Q_PV) {
+    uint32_t charge = mix(BG, OK, 0.16f);
+    for (int i = 0, last = -100; i < hs.cols; i++)
+      if (hs.charging[i]) {
+        for (int k = i - last <= 12 ? last + 1 : i; k <= i; k++) g.drawFastVLine(x0 + k, y0, y1 - y0, charge);
+        last = i;
+      }
+  }
   // grid and scale
   for (float gv = lo; gv <= hi + step / 2; gv += step) {
     int y = Y(gv);
@@ -366,15 +371,16 @@ void history(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   for (int k = 1; k < 4; k++) g.drawFastVLine(x0 + cols * k / 4, y0, y1 - y0, LINE);
   // the values: an area under the line, like VRM; gaps are left open
   uint32_t line = ACC, area = ACC_SOFT;
-  if (ui.histQ == hist::Q_ENG) line = OK, area = mix(BG, OK, 0.35f);
-  int base = ui.histQ == hist::Q_A ? Y(0) : y1;
+  if (q == hist::Q_ENG) line = OK, area = mix(BG, OK, 0.35f);
+  if (q == hist::Q_PV) line = SUN, area = mix(BG, SUN, 0.35f);
+  int base = q == hist::Q_A ? Y(0) : y1;
   uint32_t band = mix(BG, line, 0.22f);
   int px = -1, py = 0, px2 = -1, py2 = 0;
   float pv = 0;
   auto column = [&](int x, float val) {  // the area under one column
     int y = Y(val);
     uint32_t c = area;
-    if (ui.histQ == hist::Q_A) c = val >= 0 ? mix(BG, OK, 0.35f) : mix(BG, WARN, 0.35f);
+    if (q == hist::Q_A) c = val >= 0 ? mix(BG, OK, 0.35f) : mix(BG, WARN, 0.35f);
     if (y < base) g.drawFastVLine(x, y, base - y, c);
     else if (y > base) g.drawFastVLine(x, base, y - base, c);
   };
@@ -382,9 +388,9 @@ void history(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
     int x = x0 + i;
     if (hs.has[i]) {
       int y = Y(hs.avg[i]);
-      if (ui.histQ != hist::Q_SOC && hs.hi[i] > hs.lo[i])  // the lowest and highest second: no peak is lost
+      if (q != hist::Q_SOC && hs.hi[i] > hs.lo[i])  // the lowest and highest second: no peak is lost
         g.drawFastVLine(x, Y(hs.hi[i]), Y(hs.lo[i]) - Y(hs.hi[i]) + 1, band);
-      if (ui.histQ != hist::Q_V) {
+      if (q != hist::Q_V) {
         // between two records the area goes on, straight from one to the next
         int from = px >= 0 && x - px <= 12 ? px + 1 : x;
         for (int k = from; k <= x; k++) column(k, k == x ? hs.avg[i] : pv + (hs.avg[i] - pv) * (k - px) / (x - px));
@@ -393,7 +399,7 @@ void history(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
       else g.drawPixel(x, y, line);
       px = x, py = y, pv = hs.avg[i];
     }
-    if (ui.histQ == hist::Q_V && hs.has2[i]) {  // the starter battery, thinner and grey
+    if (q == hist::Q_V && hs.has2[i]) {  // the starter battery, thinner and grey
       int y = Y(hs.avg2[i]);
       if (px2 >= 0 && x - px2 <= 12) g.drawLine(px2, py2, x, y, DIM);
       px2 = x, py2 = y;
@@ -401,9 +407,49 @@ void history(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   }
   g.drawRect(x0, y0, cols, y1 - y0 + 1, LINE);
   // the time: how long ago at the left, now at the right
-  snprintf(t, sizeof(t), tr("%s ago"), RN[ui.histRange < 3 ? ui.histRange : 0]);
+  snprintf(t, sizeof(t), tr("%s ago"), RN[range]);
   text(g, &fS, x0, y1 + 4, t, DIM, textdatum_t::top_left);
   text(g, &fS, x1, y1 + 4, tr("now"), DIM, textdatum_t::top_right);
+  return true;
+}
+
+void history(lgfx::LovyanGFX& g, const Ui& ui, const Info& in, bool sun) {
+  char t[96], u[32], v[32];
+  // what to show, and over how long: one row of buttons, Solar only while a solar charger is
+  // added. Each as wide as its word needs, the rest shared out; the small font if the middle one
+  // does not fit (Finnish, with Solar).
+  static const char* const QN[hist::Q_COUNT] = {"SoC", "V", "A", "Engine", "Solar"};
+  static const char* const RN[3] = {"24 h", "7 d", "30 d"};
+  const int nq = sun ? 5 : 4, nb = nq + 3, gap = 6, group = 12, avail = W - 20 - (nb - 2) * gap - group;
+  const char* lb[8];
+  for (int i = 0; i < nb; i++) lb[i] = tr(i < nq ? QN[i] : RN[i - nq]);
+  int bw[8], need = 0;
+  const lgfx::IFont* f = &fM;
+  for (int pass = 0; pass < 3; pass++) {
+    f = pass ? &fS : &fM;
+    need = 0;
+    for (int i = 0; i < nb; i++) {
+      bw[i] = width(g, f, lb[i]) + (pass == 0 ? 20 : pass == 1 ? 14 : 10);
+      if (bw[i] < (pass == 2 ? 30 : 40)) bw[i] = pass == 2 ? 30 : 40;
+      need += bw[i];
+    }
+    if (need <= avail) break;
+  }
+  int extra = avail > need ? (avail - need) / nb : 0;
+  for (int i = 0, x = 10; i < nb; i++) {
+    bool on = i < nq ? ui.histQ == i : ui.histRange == i - nq;
+    if (i == nq) x = W - 10 - [&] { int r = 0; for (int k = nq; k < nb; k++) r += bw[k] + extra; return r + 2 * gap; }();
+    button(g, x, 8, bw[i] + extra, 36, lb[i], i < nq ? A_HIST_Q : A_HIST_RANGE, i < nq ? i : i - nq,
+           on ? B_MAIN : B_SOFT, f);
+    x += bw[i] + extra + gap;
+  }
+
+  const int y1 = 214;
+  if (!graph(g, ui.histQ, ui.histRange, 52, W - 14, 58, y1, in)) {
+    text(g, &fM, W / 2, 120, tr("No history yet"), DIM, textdatum_t::middle_center);
+    text(g, &fS, W / 2, 148, tr("A point is saved every 5 minutes."), DIM, textdatum_t::middle_center, W - 40);
+    return;
+  }
   // a line about the period
   switch (ui.histQ) {
     case hist::Q_SOC:
@@ -425,6 +471,11 @@ void history(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
       snprintf(t, sizeof(t), tr("Charged %s · used %s · peaks %s / %s"), u, v, p1, p2);
       break;
     }
+    case hist::Q_PV:
+      energy(u, sizeof(u), hs.pvWh);
+      scr::fmt(v, sizeof(v), true, hs.pvPeak, 0, "W");
+      snprintf(t, sizeof(t), tr("From the sun %s · peak %s"), u, v);
+      break;
     default: {
       char p1[24];
       scr::fmt(u, sizeof(u), true, hs.engAh, 0, "Ah");
@@ -438,6 +489,55 @@ void history(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   }
   // the middle font if it fits, else the small one
   text(g, width(g, &fM, t) <= W - 30 ? &fM : &fS, W / 2, y1 + 26, t, INK, textdatum_t::top_center, W - 30);
+}
+
+// ------------------------------------------------------------- solar ----
+
+// The solar chargers together: what they give now and today on the left, the last 24 hours on
+// the right. A tap on the graph opens it on the history page.
+void solarPage(lgfx::LovyanGFX& g, const scr::Dev* d, int n, const Info& in) {
+  char t[96], u[32], v[32];
+  const int lx = HOME_LX, base = HOME_BASE;
+  scr::Solar so = scr::solar(d, n);
+  label(g, lx, 24, tr("Solar"));
+  if (!so.liveUnits) {
+    bigNumber(g, lx, base, "–", "W", DIM);
+  } else {
+    if (*so.state) label(g, lx, 46, so.state, so.charging ? OK : DIM);
+    if (so.hasW) scr::fmt(t, sizeof(t), true, so.watts, 0, "");
+    else snprintf(t, sizeof(t), "–");
+    bigNumber(g, lx, base, t, "W", so.hasW && so.watts >= 1 ? INK : DIM);
+    if (so.hasA) {
+      scr::fmt(u, sizeof(u), true, so.amps, 1, "A");
+      snprintf(t, sizeof(t), tr("To battery %s"), u);
+      text(g, width(g, &fM, t) <= 204 ? &fM : &fS, lx, base + 14, t, so.charging ? OK : DIM, textdatum_t::top_left, 204);
+    }
+    if (so.hasYield) {
+      energy(u, sizeof(u), so.yieldKWh * 1000);
+      snprintf(t, sizeof(t), tr("Today %s"), u);
+      text(g, width(g, &fM, t) <= 204 ? &fM : &fS, lx, base + 40, t, INK, textdatum_t::top_left, 204);
+    }
+  }
+  if (*so.problem) text(g, &fS, lx, base + 68, so.problem, levelColor(so.level), textdatum_t::top_left, 200);
+  else if (so.units > 1) {
+    snprintf(t, sizeof(t), tr("%d solar chargers"), so.units);
+    text(g, &fS, lx, base + 68, t, DIM, textdatum_t::top_left, 200);
+  }
+
+  g.drawFastVLine(240, 26, CH - 52, LINE);
+
+  // the last 24 hours from the history
+  const int gx0 = 296, gx1 = W - 16, gy0 = 56, gy1 = 190;
+  label(g, 262, 24, tr("Last 24 h"));
+  if (graph(g, hist::Q_PV, 0, gx0, gx1, gy0, gy1, in)) {
+    energy(u, sizeof(u), hs.pvWh);
+    scr::fmt(v, sizeof(v), true, hs.pvPeak, 0, "W");
+    snprintf(t, sizeof(t), tr("%s · peak %s"), u, v);
+    text(g, &fS, (262 + gx1) / 2, gy1 + 26, t, INK, textdatum_t::top_center, gx1 - 262);
+  } else {
+    text(g, &fS, (262 + gx1) / 2, 110, tr("No history yet"), DIM, textdatum_t::middle_center, gx1 - 262);
+  }
+  reg(250, 40, W - 250, gy1 + 40 - 40, A_SOLAR_GRAPH);
 }
 
 // ------------------------------------------------------------- menu ----
@@ -829,19 +929,29 @@ void menu(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in) 
   }
 }
 
-void tabs(lgfx::LovyanGFX& g, Page p, const scr::Dev* d, int n) {
-  const char* L[P_COUNT] = {tr("Overview"), tr("History"), tr("Menu")};
+void tabs(lgfx::LovyanGFX& g, Page p, const scr::Dev* d, int n, bool sun) {
+  Page P[4];
+  const char* L[4];
+  int k = 0;
+  P[k] = P_HOME, L[k++] = tr("Overview");
+  if (sun) P[k] = P_SOLAR, L[k++] = tr("Solar");
+  P[k] = P_HIST, L[k++] = tr("History");
+  P[k] = P_MENU, L[k++] = tr("Menu");
   g.fillRect(0, CH, W, TAB_H, BG);
   g.drawFastHLine(0, CH, W, LINE);
   scr::Level bad = worst(d, n);  // something wrong: a dot on Menu
-  const int tw = W / P_COUNT;
-  for (int i = 0; i < P_COUNT; i++) {
+  const int tw = W / k;
+  for (int i = 0; i < k; i++) {
     int x = i * tw, wl = width(g, &fM, L[i]);
-    bool on = i == p;
-    text(g, &fM, x + tw / 2, CH + TAB_H / 2, L[i], on ? INK : DIM, textdatum_t::middle_center, tw - 8);
+    bool on = P[i] == p;
+    const lgfx::IFont* f = wl <= tw - 10 ? &fM : &fS;
+    if (f == &fS) wl = width(g, f, L[i]);
+    text(g, f, x + tw / 2, CH + TAB_H / 2, L[i], on ? INK : DIM, textdatum_t::middle_center, tw - 8);
+    if (wl > tw - 8) wl = tw - 8;
     if (on) g.fillRoundRect(x + tw / 2 - wl / 2, CH + TAB_H - 10, wl, 3, 1, ACC);
-    if (i == P_MENU) dot(g, x + tw / 2 + wl / 2 + 12, CH + TAB_H / 2 - 6, bad);
-    reg(x, CH, tw, TAB_H, A_TAB, i);
+    if (P[i] == P_MENU) dot(g, x + tw / 2 + wl / 2 + 12 > x + tw - 6 ? x + tw - 8 : x + tw / 2 + wl / 2 + 12,
+                            CH + TAB_H / 2 - 6, bad);
+    reg(x, CH, tw, TAB_H, A_TAB, P[i]);
   }
 }
 
@@ -869,12 +979,18 @@ void draw(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in, 
   homePulse = false;
   th = ui.night ? &NIGHT : &DAY;
   g.fillScreen(BG);
+  // the solar page and graph are there only while a solar charger is added
+  bool sun = false;
+  for (int i = 0; i < n && !sun; i++) sun = d[i].rt == vble::REC_SOLAR;
+  if (!sun && ui.page == P_SOLAR) ui.page = P_HOME;
+  if (!sun && ui.histQ == hist::Q_PV) ui.histQ = hist::Q_SOC;
   switch (ui.page) {
     case P_HOME: home(g, ui, d, n, in, ms); break;
-    case P_HIST: history(g, ui, in); break;
+    case P_SOLAR: solarPage(g, d, n, in); break;
+    case P_HIST: history(g, ui, in, sun); break;
     default: menu(g, ui, d, n, in); break;
   }
-  tabs(g, ui.page, d, n);
+  tabs(g, ui.page, d, n, sun);
 }
 
 bool pulsing() { return homePulse; }
@@ -995,6 +1111,9 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
     case A_VOL_UP: ui.volume = stepTo(ui.volume, 1, VOL, 7); ui.settingsChanged = true; break;
     case A_HIST_Q: ui.histQ = (uint8_t)b->arg; break;
     case A_HIST_RANGE: ui.histRange = (uint8_t)b->arg; break;
+    case A_SOLAR_GRAPH:  // the solar graph, larger, on the history page
+      ui.page = P_HIST, ui.histQ = hist::Q_PV, ui.histRange = 0;
+      break;
     case A_ALARM_DN: ui.alarmSoc = stepTo(ui.alarmSoc, -1, ALARM, 8); ui.settingsChanged = true; break;
     case A_ALARM_UP: ui.alarmSoc = stepTo(ui.alarmSoc, 1, ALARM, 8); ui.settingsChanged = true; break;
     case A_IDLE_DN: ui.idleTenths = stepTo(ui.idleTenths, -1, IDLE, 7); ui.settingsChanged = true; break;

@@ -71,7 +71,9 @@ struct Actions {
   const char* (*updInstall)() = nullptr; // install the newer version (restarts)
 };
 
-enum Page : uint8_t { P_HOME, P_HIST, P_MENU, P_COUNT };  // the overview, the history, and everything else under Menu
+// The overview, the history, and everything else under Menu. The solar page (between the
+// overview and the history) is there only while a solar charger is added.
+enum Page : uint8_t { P_HOME, P_HIST, P_MENU, P_SOLAR };
 // Menu opens on the device list. Settings › WiFi › networks › password.
 enum View : uint8_t { V_LIST, V_DEVICE, V_SETTINGS, V_NEAR, V_KEY, V_WIFI, V_NETS, V_PASS };
 

@@ -34,6 +34,10 @@ static Pack xs(int st, int err, double vo, double io, double vi, double ii, uint
   Pack p; p.put(0, 8, st); p.put(8, 8, err); p.put(16, 16, s16(vo, .01)); p.put(32, 16, s16(io, .1)); p.put(48, 16, (uint32_t)lround(vi * 100));
   p.put(64, 16, (uint32_t)lround(ii * 10)); p.put(80, 32, off); return p;
 }
+static Pack mppt(int st, int err, double v, double a, double kwh, double w) {
+  Pack p; p.put(0, 8, st); p.put(8, 8, err); p.put(16, 16, s16(v, .01)); p.put(32, 16, s16(a, .1));
+  p.put(48, 16, (uint32_t)lround(kwh * 100)); p.put(64, 16, (uint32_t)lround(w)); p.put(80, 9, 0x1FF); return p;
+}
 static Pack tr(int st, int err, double vi, double vo, uint32_t off) {
   Pack p; p.put(0, 8, st); p.put(8, 8, err); p.put(16, 16, (uint32_t)lround(vi * 100)); p.put(32, 16, s16(vo, .01)); p.put(48, 32, off); return p;
 }
@@ -69,14 +73,18 @@ static uint32_t fillHistory() {
       int hour = s / 3600;
       double load = (hour >= 18 && hour < 23 ? -9 : -2.5) + 1.2 * sin(s / 900.0);
       double eng = engine && hour >= 9 && hour < 12 ? 62 : 0;
+      // the sun from 6 to 20, a cloudy day now and then, passing clouds
+      double sunUp = (s - 6 * 3600) / (14.0 * 3600);
+      double pv = sunUp > 0 && sunUp < 1 ? (day % 5 == 3 ? 120 : 380) * pow(sin(M_PI * sunUp), 1.5) : 0;
+      if (pv > 0 && (s / 600) % 7 == 2) pv *= 0.45;
       if (s % 7200 < 30) load -= 55;  // a short heavy load now and then (the windlass, a kettle)
-      double a = load + eng;
+      double a = load + eng + pv / 13.2;
       soc += a * 10 / 3600 / 400 * 100;  // 400 Ah bank
       if (soc > 100) soc = 100, a = load < 0 ? 0 : a;
       if (soc < 5) soc = 5;
       double v = 12.4 + soc / 100 * 0.9 + a * 0.004;
       for (int k = 0; k < 10; k++)
-        hist::feed(ms + k * 1000, t0 + day * 86400 + s + k, soc, v, a, eng, eng > 0 ? 14.1 : 12.7);
+        hist::feed(ms + k * 1000, t0 + day * 86400 + s + k, soc, v, a, eng, eng > 0 ? 14.1 : 12.7, pv);
       ms += 10000;
     }
   }
@@ -207,6 +215,35 @@ int main() {
     ui.histRange = 2; page(s, ui, v, h, "test/out/32-history-soc-30d.ppm");
     ui.histQ = 2; ui.histRange = 1; page(s, ui, v, h, "test/out/33-history-a-7d.ppm");
     scr::lang = scr::LANG_SV; ui.histQ = 0; ui.histRange = 1; page(s, ui, v, h, "test/out/34-history-soc-7d-sv.ppm");
+    // with solar chargers: the solar page, its tab, and the solar graph
+    {
+      std::vector<scr::Dev> vs = v;
+      vs.push_back(add("MPPT 100/30 Stern", vble::REC_SOLAR, mppt(3, 0, 13.42, 14.6, 1.24, 196)));
+      vs.push_back(add("MPPT 75/15 Sprayhood", vble::REC_SOLAR, mppt(3, 0, 13.41, 8.3, 0.71, 112)));
+      ui = screen::Ui(); scr::lang = scr::LANG_EN;
+      ui.page = screen::P_SOLAR; page(s, ui, vs, h, "test/out/40-solar.ppm");
+      ui.page = screen::P_HOME; page(s, ui, vs, h, "test/out/41-overview-with-solar.ppm");
+      ui.page = screen::P_HIST; ui.histQ = hist::Q_PV; ui.histRange = 0; page(s, ui, vs, h, "test/out/42-history-solar-24h.ppm");
+      ui.histRange = 1; page(s, ui, vs, h, "test/out/43-history-solar-7d.ppm");
+      ui.histQ = hist::Q_A; ui.histRange = 0; page(s, ui, vs, h, "test/out/44-history-a-24h-solar.ppm");
+      scr::lang = scr::LANG_SV; ui.page = screen::P_SOLAR; page(s, ui, vs, h, "test/out/45-solar-sv.ppm");
+      ui.page = screen::P_HIST; ui.histQ = hist::Q_PV; ui.histRange = 2; page(s, ui, vs, h, "test/out/46-history-solar-30d-sv.ppm");
+      scr::lang = scr::LANG_FI; ui.page = screen::P_SOLAR; ui.night = true; page(s, ui, vs, h, "test/out/47-solar-fi-night.ppm");
+      ui.page = screen::P_HIST; ui.histQ = hist::Q_ENG; ui.histRange = 0; page(s, ui, vs, h, "test/out/48-history-fi-night.ppm");
+      // a big figure: 1240 W, and a full battery (100 %)
+      std::vector<scr::Dev> vb = v;
+      vb[0] = add("SmartShunt", 0x02, shunt(13.62, 2.1, 100));
+      vb.push_back(add("MPPT 250/60", vble::REC_SOLAR, mppt(4, 0, 14.32, 84.6, 4.31, 1240)));
+      ui = screen::Ui(); scr::lang = scr::LANG_EN; ui.page = screen::P_SOLAR; page(s, ui, vb, h, "test/out/51-solar-big.ppm");
+      ui.page = screen::P_HOME; page(s, ui, vb, h, "test/out/52-overview-full.ppm");
+      // one charger, evening: off, nothing coming in
+      std::vector<scr::Dev> v1 = v;
+      v1.push_back(add("MPPT 100/30", vble::REC_SOLAR, mppt(0, 0, 12.81, 0, 1.92, 0)));
+      ui = screen::Ui(); scr::lang = scr::LANG_EN; ui.page = screen::P_SOLAR; page(s, ui, v1, h, "test/out/49-solar-evening.ppm");
+      // the solar charger removed while its page is open: back to the overview
+      ui.page = screen::P_SOLAR; page(s, ui, v, h, "test/out/50-solar-removed.ppm");
+      scr::lang = scr::LANG_EN;
+    }
     screen::Info e = in; ui.histQ = 0; ui.histRange = 0;
     Mem empty; hist::begin(&empty); e.histCount = 0; page(s, ui, v, e, "test/out/35-history-empty-sv.ppm");
     scr::lang = scr::LANG_EN;

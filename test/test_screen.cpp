@@ -87,6 +87,25 @@ int main() {
   m = scr::motor(d, 4);
   CHECK(m.liveUnits == 1 && m.level == scr::L_WARN && strstr(m.problem, "X2"));
 
+  // the solar chargers together
+  {
+    auto mppt = [](int st, int err, double a, double kwh, double w) {
+      Pack p; p.put(0, 8, st); p.put(8, 8, err); p.put(16, 16, 1342); p.put(32, 16, (uint32_t)lround(a * 10));
+      p.put(48, 16, (uint32_t)lround(kwh * 100)); p.put(64, 16, (uint32_t)lround(w)); p.put(80, 9, 0x1FF); return p;
+    };
+    scr::Dev e[3] = {mk("S", 0x02, shunt(78.4)), mk("M1", 0x01, mppt(3, 0, 14.6, 1.24, 196)), mk("M2", 0x01, mppt(5, 0, 8.3, 0.71, 112))};
+    scr::Solar so = scr::solar(e, 3);
+    CHECK(so.units == 2 && so.liveUnits == 2 && so.charging && fabs(so.watts - 308) < 0.01 && fabs(so.amps - 22.9) < 0.01 &&
+          fabs(so.yieldKWh - 1.95) < 0.001 && !strcmp(so.state, "Bulk / Float") && !*so.problem);
+    e[2] = mk("M2", 0x01, mppt(3, 0x21, 0, 0.71, 0));
+    so = scr::solar(e, 3);
+    CHECK(so.level == scr::L_BAD && strstr(so.problem, "M2") && !strcmp(so.state, "Bulk"));
+    e[2].age = scr::NEVER;
+    so = scr::solar(e, 3);
+    CHECK(so.liveUnits == 1 && so.level == scr::L_WARN && strstr(so.problem, "M2") && fabs(so.watts - 196) < 0.01);
+    CHECK(scr::solar(d, 4).units == 0);
+  }
+
   scr::Shunt s = scr::shunt(d, 4);
   CHECK(s.found && s.valid && fabs(s.soc - 78.4) < 0.01);
 

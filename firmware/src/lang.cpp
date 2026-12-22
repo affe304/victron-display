@@ -239,6 +239,13 @@ static const char* const SV[][2] = {
     {"%s to %s · grey: starter battery", "%s till %s · grått: startbatteri"},
     {"Charged %s · used %s · peaks %s / %s", "Laddat %s · förbrukat %s · toppar %s / %s"},
     {"From the engine %s in %s · peak %s", "Från motorn %s på %s · topp %s"},
+    {"Solar", "Sol"},
+    {"From the sun %s · peak %s", "Från solen %s · topp %s"},
+    {"To battery %s", "Till batteriet %s"},
+    {"Today %s", "I dag %s"},
+    {"%d solar chargers", "%d solcellsregulatorer"},
+    {"Last 24 h", "Senaste 24 h"},
+    {"%s · peak %s", "%s · topp %s"},
 };
 
 static const char* const FI[][2] = {
@@ -478,6 +485,13 @@ static const char* const FI[][2] = {
     {"%s to %s · grey: starter battery", "%s – %s · harmaa: starttiakku"},
     {"Charged %s · used %s · peaks %s / %s", "Ladattu %s · käytetty %s · huiput %s / %s"},
     {"From the engine %s in %s · peak %s", "Moottorista %s, aika %s · huippu %s"},
+    {"Solar", "Aurinko"},
+    {"From the sun %s · peak %s", "Auringosta %s · huippu %s"},
+    {"To battery %s", "Akkuun %s"},
+    {"Today %s", "Tänään %s"},
+    {"%d solar chargers", "%d aurinkolaturia"},
+    {"Last 24 h", "Viimeiset 24 h"},
+    {"%s · peak %s", "%s · huippu %s"},
 };
 
 template <size_t N>
