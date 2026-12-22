@@ -3,6 +3,7 @@
 #pragma once
 #include <LovyanGFX.hpp>
 
+#include "history.h"
 #include "screen_model.h"
 
 namespace screen {
@@ -52,6 +53,9 @@ struct Info {
   const char* updErr = "";
   // the low state of charge alarm
   bool socAlarm = false, socAlarmAcked = false;
+  // the history: the clock (0 = not known) and how many records there are
+  uint32_t unixNow = 0;
+  uint32_t histCount = 0;
 };
 
 // What the screen's buttons ask main.cpp to do
@@ -67,7 +71,7 @@ struct Actions {
   const char* (*updInstall)() = nullptr; // install the newer version (restarts)
 };
 
-enum Page : uint8_t { P_HOME, P_MENU, P_COUNT };  // the overview, and everything else under Menu
+enum Page : uint8_t { P_HOME, P_HIST, P_MENU, P_COUNT };  // the overview, the history, and everything else under Menu
 // Menu opens on the device list. Settings › WiFi › networks › password.
 enum View : uint8_t { V_LIST, V_DEVICE, V_SETTINGS, V_NEAR, V_KEY, V_WIFI, V_NETS, V_PASS };
 
@@ -94,6 +98,8 @@ struct Ui {
   uint8_t sleepMin = 5; // the screen goes dark after this many minutes without a touch, 0 = never
   uint8_t idleTenths = 10;  // the battery is idle while its current is within ± this, in 0.1 A
   uint8_t alarmSoc = 20;    // the low state of charge alarm, %; 0 = off
+  uint8_t histQ = 0;        // the history page: hist::Qty
+  uint8_t histRange = 0;    // 0: 24 h, 1: 7 days, 2: 30 days
   bool settingsChanged = false;
 };
 

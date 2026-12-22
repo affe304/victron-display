@@ -226,6 +226,19 @@ static const char* const SV[][2] = {
     {"No release found on GitHub", "Ingen version hittades på GitHub"},
     {"The version file on GitHub is not valid", "Versionsfilen på GitHub är felaktig"},
     {"GitHub did not give the file size", "GitHub angav inte filens storlek"},
+    {"History", "Historik"},
+    {"Engine", "Motor"},
+    {"24 h", "24 h"},
+    {"7 d", "7 d"},
+    {"30 d", "30 d"},
+    {"No history yet", "Ingen historik än"},
+    {"A point is saved every 5 minutes.", "En punkt sparas var 5:e minut."},
+    {"%s ago", "%s sedan"},
+    {"now", "nu"},
+    {"Lowest %s · highest %s", "Lägst %s · högst %s"},
+    {"%s to %s · grey: starter battery", "%s till %s · grått: startbatteri"},
+    {"Charged %s · used %s", "Laddat %s · förbrukat %s"},
+    {"From the engine %s in %s", "Från motorn %s på %s"},
 };
 
 static const char* const FI[][2] = {
@@ -452,6 +465,19 @@ static const char* const FI[][2] = {
     {"No release found on GitHub", "GitHubista ei löytynyt versiota"},
     {"The version file on GitHub is not valid", "GitHubin versiotiedosto on virheellinen"},
     {"GitHub did not give the file size", "GitHub ei kertonut tiedoston kokoa"},
+    {"History", "Historia"},
+    {"Engine", "Moottori"},
+    {"24 h", "24 h"},
+    {"7 d", "7 vrk"},
+    {"30 d", "30 vrk"},
+    {"No history yet", "Ei vielä historiaa"},
+    {"A point is saved every 5 minutes.", "Piste tallennetaan 5 minuutin välein."},
+    {"%s ago", "%s sitten"},
+    {"now", "nyt"},
+    {"Lowest %s · highest %s", "Alin %s · ylin %s"},
+    {"%s to %s · grey: starter battery", "%s – %s · harmaa: starttiakku"},
+    {"Charged %s · used %s", "Ladattu %s · käytetty %s"},
+    {"From the engine %s in %s", "Moottorista %s, aika %s"},
 };
 
 template <size_t N>

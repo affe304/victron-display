@@ -6,6 +6,7 @@
 #include <vector>
 #include <LovyanGFX.hpp>
 #include "screen_draw.h"
+#include "history.h"
 
 struct Pack {  // little endian bit fields, LSB first, like Victron's records
   uint8_t b[16] = {};
@@ -42,6 +43,43 @@ static Pack bms(int err, double v, double a, double soc, double t, int warnK = -
   p.put(56, 2, 1); p.put(58, 2, atc); p.put(60, 2, atd); p.put(62, 2, 2);
   for (int k = 0; k < 9; k++) p.put(72 + 2 * k, 2, k == warnK ? lvl : 1);
   p.put(90, 10, (uint32_t)lround(soc * 10)); p.put(100, 20, 120); p.put(120, 7, (uint32_t)lround(t + 40)); return p;
+}
+
+// The history: memory as "flash", filled with 30 days that look like a boat: the fridge and the
+// lights at night, the engine some mornings
+#include <cmath>
+struct Mem : hist::Flash {
+  std::vector<uint8_t> b = std::vector<uint8_t>(864 * 4096, 0xFF);
+  int32_t h = -1;
+  uint32_t size() override { return b.size(); }
+  bool read(uint32_t o, void* p, size_t n) override { memcpy(p, &b[o], n); return true; }
+  bool write(uint32_t o, const void* p, size_t n) override { for (size_t i = 0; i < n; i++) b[o + i] &= ((const uint8_t*)p)[i]; return true; }
+  bool erase(uint32_t o) override { memset(&b[o / 4096 * 4096], 0xFF, 4096); return true; }
+  int32_t loadHead() override { return h; }
+  void saveHead(int32_t s) override { h = s; }
+};
+static Mem histMem;
+static uint32_t fillHistory() {
+  hist::begin(&histMem);
+  uint32_t t0 = 1764500000, ms = 0;
+  double soc = 92;
+  for (int day = 0; day < 30; day++) {
+    bool engine = day % 2 == 1;
+    for (int s = 0; s < 86400; s += 10) {
+      int hour = s / 3600;
+      double load = (hour >= 18 && hour < 23 ? -9 : -2.5) + 1.2 * sin(s / 900.0);
+      double eng = engine && hour >= 9 && hour < 12 ? 62 : 0;
+      double a = load + eng;
+      soc += a * 10 / 3600 / 400 * 100;  // 400 Ah bank
+      if (soc > 100) soc = 100, a = load < 0 ? 0 : a;
+      if (soc < 5) soc = 5;
+      double v = 12.4 + soc / 100 * 0.9 + a * 0.004;
+      for (int k = 0; k < 10; k++)
+        hist::feed(ms + k * 1000, t0 + day * 86400 + s + k, soc, v, a, eng, eng > 0 ? 14.1 : 12.7);
+      ms += 10000;
+    }
+  }
+  return t0 + 30 * 86400;
 }
 
 static void save(LGFX_Sprite& s, const char* file) {
@@ -150,5 +188,27 @@ int main() {
   in.wifiMode = 1; ui.view = screen::V_SETTINGS; page(s, ui, v, in, "test/out/17-settings-fi.ppm");
   ui.view = screen::V_DEVICE; ui.sel = 5; page(s, ui, v, in, "test/out/18-device-fi.ppm");
   ui.view = screen::V_KEY; snprintf(ui.who, sizeof(ui.who), "SuperPack NG"); page(s, ui, v, in, "test/out/19-key-fi.ppm");
+  // the history page
+  {
+    scr::lang = scr::LANG_EN;
+    screen::Info h = in;
+    h.unixNow = fillHistory();
+    h.histCount = hist::count();
+    ui = screen::Ui();
+    ui.page = screen::P_HIST;
+    const char* names[4] = {"soc", "v", "a", "engine"};
+    char f[64];
+    for (int q = 0; q < 4; q++) {
+      ui.histQ = q; ui.histRange = 0;
+      snprintf(f, sizeof(f), "test/out/30-history-%s-24h.ppm", names[q]); page(s, ui, v, h, f);
+    }
+    ui.histQ = 0; ui.histRange = 1; page(s, ui, v, h, "test/out/31-history-soc-7d.ppm");
+    ui.histRange = 2; page(s, ui, v, h, "test/out/32-history-soc-30d.ppm");
+    ui.histQ = 2; ui.histRange = 1; page(s, ui, v, h, "test/out/33-history-a-7d.ppm");
+    scr::lang = scr::LANG_SV; ui.histQ = 0; ui.histRange = 1; page(s, ui, v, h, "test/out/34-history-soc-7d-sv.ppm");
+    screen::Info e = in; ui.histQ = 0; ui.histRange = 0;
+    Mem empty; hist::begin(&empty); e.histCount = 0; page(s, ui, v, e, "test/out/35-history-empty-sv.ppm");
+    scr::lang = scr::LANG_EN;
+  }
   return 0;
 }

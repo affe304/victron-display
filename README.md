@@ -17,6 +17,12 @@ Se "Det här är inte kontrollerat" längst ner.
   Och **motorladdning**:
   alla Orion XS ihop (den stora siffran är summan, raden under visar varje laddares ström, t.ex. "2 st: 21,3 + 20,8 A"),
   effekt och läge, "Motor av" när motorn står. Medan motorn laddar pulserar "Motorladdning" och en blå prick.
+- **Historik** (fliken mellan Översikt och Meny), som Victrons VRM: välj **SoC**, **V** (servicebatteriet, och
+  startbatteriet i grått), **A** (laddning grönt, urladdning brunt) eller **Motor** (Orion XS), över **24 h**,
+  **7 d** eller **30 d**. Ljusgrön bakgrund där motorn laddade. Under grafen: lägst och högst, eller laddade och
+  förbrukade Ah för perioden. En punkt sparas var 5:e minut i kortets lediga flashminne (räcker cirka 1,5 år) och
+  finns kvar efter omstart och uppdatering. Klockan tas från NMEA 2000 (PGN 126992, från GPS eller plotter) eller
+  från internet. Utan klocka räknas punkterna bakåt 5 minuter styck, så tid då skärmen var avstängd trycks ihop.
 - **Meny**: enhetslista som på Cerbon. Varje rad visar läge och värden, med fel i rött. Tryck på en rad för detaljer.
   Batterierna (SuperPack NG) visar felet i klartext, till exempel "E-B44 Säkerhetsspärr" eller "A-B01 Låg cellspänning".
   Meny-fliken får en röd prick när något är fel.

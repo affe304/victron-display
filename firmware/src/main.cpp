@@ -44,6 +44,9 @@ using N2kBus = tNMEA2000_twai;
 #include "screen.h"
 #include "voice.h"
 #include "announce.h"
+#include "history.h"
+#include <esp_partition.h>
+#include <time.h>
 
 // The big figures on the screen are drawn a line at a time with a buffer on the stack (several kB
 // for the 108 px font); the standard 8 kB for loop() ran out as soon as a SmartShunt was added
@@ -147,6 +150,31 @@ static uint32_t n2kSent = 0, n2kHeardAt = 0;
 // Who the bridge hears on NMEA 2000 (diagnostics): source address, messages, last PGN
 struct HeardNode { uint8_t src; uint32_t count, lastPgn, last; };
 static HeardNode heardNodes[24];
+
+// ------------------------------------------------------------ the clock ----
+// For the history: from the NMEA 2000 bus (PGN 126992, sent by most GPS and plotters) or from the
+// internet when WiFi has it. 0 until one of them answered.
+static uint32_t clockUnix = 0, clockAtMs = 0;
+static bool ntpStarted = false;
+static void setClock(uint32_t unix) {
+  if (unix < 1700000000u) return;  // not a real date
+  clockUnix = unix;
+  clockAtMs = millis();
+}
+static uint32_t unixNow() { return clockUnix ? clockUnix + (millis() - clockAtMs) / 1000 : 0; }
+static void serviceClock() {
+  if (WiFi.status() == WL_CONNECTED && !ntpStarted) {
+    ntpStarted = true;
+    configTime(0, 0, "pool.ntp.org", "time.google.com");
+  }
+  static uint32_t checked = 0;
+  if (ntpStarted && millis() - checked > 10000) {
+    checked = millis();
+    time_t t = time(nullptr);
+    if (t > 1700000000) setClock((uint32_t)t);
+  }
+}
+
 static uint32_t ownAddrHeard = 0;  // messages from another node using our address
 static uint32_t n2kCount[n2k::PGN_COUNT] = {}, n2kLast[n2k::PGN_COUNT] = {};  // per message
 constexpr uint8_t FIRST_INSTANCE = 10;       // clear of the engine batteries, usually 0 and 1
@@ -399,7 +427,7 @@ static void startN2k() {
   for (int i = 0; i < n2k::PGN_COUNT; i++) transmitted[i] = n2k::PGNS[i].pgn;
   uint32_t unique = (uint32_t)(ESP.getEfuseMac() >> 16) & 0x1FFFFF;
   // LEN 3 (150 mA): powered from the N2K bus via a 12-5 V converter, with WiFi peaks
-  n2kBus.SetProductInformation("VICTRON-BLE", 100, "Victron WiFi Bridge", FW_VERSION, "Victron WiFi Bridge", 3);
+  n2kBus.SetProductInformation("VICTRON-DISP", 100, "Victron Display", FW_VERSION, "Victron Display", 3);
   n2kBus.SetDeviceInformation(unique, 170, 35, 2046);  // battery, electrical generation
   n2kBus.SetMode(tNMEA2000::N2km_ListenAndNode, prefs.getUChar("n2kaddr", 42));
   n2kBus.EnableForward(false);
@@ -419,6 +447,14 @@ static void startN2k() {
     slot->count++;
     slot->lastPgn = m.PGN;
     slot->last = now;
+    if (m.PGN == 126992) {  // system date and time, for the history
+      unsigned char sid;
+      uint16_t days;
+      double secs;
+      tN2kTimeSource src;
+      if (ParseN2kSystemTime(m, sid, days, secs, src) && days != 0xFFFF && !N2kIsNA(secs))
+        setClock((uint32_t)days * 86400u + (uint32_t)secs);
+    }
   });
   n2kBus.setPins((gpio_num_t)prefs.getUChar("n2ktx", CAN_TX), (gpio_num_t)prefs.getUChar("n2krx", CAN_RX));
   n2kBus.setTiming(prefs.getUChar("n2ktim", 0));
@@ -1110,6 +1146,25 @@ static void actN2k(bool on) {
 static scr::Dev view[MAX_DEVICES];  // the screen's view of the devices, made in serviceScreen()
 static int viewN = 0;
 
+// ------------------------------------------------------------ the history ----
+// The flash area the partition table calls "spiffs" (3.4 MB), not used by anything else
+struct PartitionFlash : hist::Flash {
+  const esp_partition_t* p = nullptr;
+  uint32_t size() override { return p ? p->size : 0; }
+  bool read(uint32_t o, void* b, size_t n) override { return esp_partition_read(p, o, b, n) == ESP_OK; }
+  bool write(uint32_t o, const void* b, size_t n) override { return esp_partition_write(p, o, b, n) == ESP_OK; }
+  bool erase(uint32_t o) override { return esp_partition_erase_range(p, o / 4096 * 4096, 4096) == ESP_OK; }
+  int32_t loadHead() override { return prefs.getInt("histhead", -1); }
+  void saveHead(int32_t s) override { prefs.putInt("histhead", s); }
+};
+static PartitionFlash histFlash;
+
+static void historyBegin() {
+  histFlash.p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, nullptr);
+  if (histFlash.p) hist::begin(&histFlash);
+  Serial.printf("History: %s, %u records\n", histFlash.p ? "ok" : "no flash area", (unsigned)hist::count());
+}
+
 static ann::Watch annWatch;  // what the voice has said, and the low state of charge alarm
 static uint8_t alarmSoc = 20;
 
@@ -1213,6 +1268,7 @@ void setup() {
                 prefs.getUChar("volume", 70), prefs.getBool("night", false), prefs.getUChar("sleep", 5),
                 prefs.getUChar("idle", 10), alarmSoc = prefs.getUChar("alarmsoc", 20));
   screen::message(scr::tr("Starting"));
+  historyBegin();
   TRACE("screen ok\n");
   voiceBegin();
   TRACE("voice ok\n");
@@ -1365,6 +1421,15 @@ static void serviceScreen() {
     ann::watch(annWatch, view, macs, n, now > 25000, o);
     ann::socAlarm(annWatch, view, n, now, now > 25000, o);
     voiceSay(o.ids, o.n, true);  // the alarm's beep even with the voice off
+    // the history: what the overview shows, once a second
+    if (histFlash.p) {
+      scr::Shunt sh = scr::shunt(view, n);
+      scr::Motor mo = scr::motor(view, n);
+      float soc = sh.valid ? (float)sh.soc : NAN, v = sh.hasV ? (float)sh.volts : NAN, a = sh.hasA ? (float)sh.amps : NAN;
+      float eng = mo.liveUnits ? (mo.hasA && !mo.engineOff ? (float)mo.amps : 0.0f) : NAN;
+      float start = sh.hasStarter ? (float)sh.starterV : mo.liveUnits && mo.hasIn ? (float)mo.inV : NAN;
+      hist::feed(now, unixNow(), soc, v, a, eng, start);
+    }
     // a dark screen lights up for something new: an alarm, a low battery, the engine charging
     static scr::Level wasWorst = scr::L_OK;
     static bool wasCharging = false;
@@ -1430,6 +1495,8 @@ static void serviceScreen() {
   info.latest = up.latest;
   info.newer = up.newer;
   info.updErr = up.err;
+  info.unixNow = unixNow();
+  info.histCount = hist::count();
   info.socAlarm = annWatch.alarmOn;
   info.socAlarmAcked = annWatch.alarmAcked;
 
@@ -1494,6 +1561,7 @@ void loop() {
     }
   }
   serviceDevices();
+  serviceClock();
   serviceScreen();
   serviceN2k();
   serviceSerial();

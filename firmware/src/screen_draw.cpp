@@ -38,7 +38,7 @@ lgfx::VLWfont fS, fM, fL, fH;
 // Every page registers its buttons while it is drawn; press() looks them up.
 enum Act : uint8_t {
   A_TAB, A_SAY, A_SETTINGS, A_WIFI, A_N2K, A_LANG, A_DIM, A_BRIGHT, A_FLIP, A_THEME, A_VOICE, A_VOL_DN, A_VOL_UP,
-  A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_ALARM_DN, A_ALARM_UP, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
+  A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_ALARM_DN, A_ALARM_UP, A_HIST_Q, A_HIST_RANGE, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
   A_KBDEL, A_KBSHIFT, A_KBSYM, A_KBOK, A_UPD_CHECK, A_UPD_INSTALL, A_BACK, A_ADD, A_DEV, A_NEAR, A_KEYCH, A_KEYDEL, A_KEYOK, A_DELETE, A_UP, A_DOWN
 };
 struct Btn { int16_t x, y, w, h; Act act; int16_t arg; };
@@ -292,6 +292,143 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
     text(g, &fM, W / 2, CH - 23, t, 0xFFFFFFU, textdatum_t::middle_center, W - 44);
     reg(10, CH - 42, W - 20, 36, A_SAY);
   }
+}
+
+// ------------------------------------------------------------- history ----
+
+hist::Series hs;  // what the history page draws; made again when something changed
+struct HistKey { uint8_t q = 255, range = 255; uint32_t count = 0, slot = 0; } histKey;
+const uint32_t RANGE_S[3] = {24 * 3600, 7 * 24 * 3600, 30 * 24 * 3600};
+
+// A round step for the scale of a graph
+float niceStep(float span) {
+  float raw = span / 4, p = powf(10, floorf(log10f(raw > 0 ? raw : 1))), m = raw / p;
+  return (m < 1.5f ? 1 : m < 3.5f ? 2 : m < 7.5f ? 5 : 10) * p;
+}
+
+void history(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
+  char t[96], u[32], v[32];
+  // what to show, and over how long
+  static const char* const QN[hist::Q_COUNT] = {"SoC", "V", "A", "Engine"};
+  static const int QW[hist::Q_COUNT] = {58, 46, 46, 100};
+  const int rw = 58;
+  for (int i = 0, x = 10; i < hist::Q_COUNT; x += QW[i++] + 6)
+    button(g, x, 8, QW[i], 36, tr(QN[i]), A_HIST_Q, i, ui.histQ == i ? B_MAIN : B_SOFT,
+           width(g, &fM, tr(QN[i])) <= QW[i] - 14 ? &fM : &fS);
+  static const char* const RN[3] = {"24 h", "7 d", "30 d"};
+  for (int i = 0; i < 3; i++)
+    button(g, W - 10 - (3 - i) * rw - (2 - i) * 6, 8, rw, 36, tr(RN[i]), A_HIST_RANGE, i,
+           ui.histRange == i ? B_MAIN : B_SOFT);
+
+  const int x0 = 52, x1 = W - 14, y0 = 58, y1 = 214, cols = x1 - x0;
+  uint32_t rangeS = RANGE_S[ui.histRange < 3 ? ui.histRange : 0];
+  // made again for another choice, a new record, or every 5 minutes as time goes by
+  uint32_t slot = in.unixNow / hist::PERIOD_S;
+  if (histKey.q != ui.histQ || histKey.range != ui.histRange || histKey.count != in.histCount || histKey.slot != slot) {
+    hist::series((hist::Qty)ui.histQ, rangeS, in.unixNow, cols, hs);
+    histKey = {ui.histQ, ui.histRange, in.histCount, slot};
+  }
+  if (!hs.any) {
+    text(g, &fM, W / 2, 120, tr("No history yet"), DIM, textdatum_t::middle_center);
+    text(g, &fS, W / 2, 148, tr("A point is saved every 5 minutes."), DIM, textdatum_t::middle_center, W - 40);
+    return;
+  }
+  // the scale
+  float lo, hi;
+  if (ui.histQ == hist::Q_SOC) lo = 0, hi = 100;
+  else if (ui.histQ == hist::Q_V) {
+    lo = floorf(hs.min * 2 - 0.4f) / 2, hi = ceilf(hs.max * 2 + 0.4f) / 2;
+  } else if (ui.histQ == hist::Q_A) {
+    lo = hs.min < 0 ? hs.min * 1.1f : 0, hi = hs.max > 0 ? hs.max * 1.1f : 0;
+    if (hi - lo < 10) hi = lo + 10;
+  } else {
+    lo = 0, hi = hs.max > 9 ? hs.max * 1.1f : 10;
+  }
+  float step = niceStep(hi - lo);
+  lo = floorf(lo / step) * step, hi = ceilf(hi / step) * step;
+  auto Y = [&](float val) { return y1 - (int)lroundf((val - lo) / (hi - lo) * (y1 - y0)); };
+  // when the engine charged: a pale green behind
+  uint32_t charge = mix(BG, OK, 0.16f);
+  for (int i = 0, last = -100; i < hs.cols; i++)
+    if (hs.charging[i]) {
+      for (int k = i - last <= 12 ? last + 1 : i; k <= i; k++) g.drawFastVLine(x0 + k, y0, y1 - y0, charge);
+      last = i;
+    }
+  // grid and scale
+  for (float gv = lo; gv <= hi + step / 2; gv += step) {
+    int y = Y(gv);
+    g.drawFastHLine(x0, y, cols, fabsf(gv) < step / 100 && lo < 0 ? DIM : LINE);
+    int dec = step < 1 ? 1 : 0;
+    scr::fmt(u, sizeof(u), true, gv, dec, "");
+    text(g, &fS, x0 - 6, y, u, DIM, textdatum_t::middle_right);
+  }
+  for (int k = 1; k < 4; k++) g.drawFastVLine(x0 + cols * k / 4, y0, y1 - y0, LINE);
+  // the values: an area under the line, like VRM; gaps are left open
+  uint32_t line = ACC, area = ACC_SOFT;
+  if (ui.histQ == hist::Q_ENG) line = OK, area = mix(BG, OK, 0.35f);
+  int base = ui.histQ == hist::Q_A ? Y(0) : y1;
+  int px = -1, py = 0, px2 = -1, py2 = 0;
+  float pv = 0;
+  auto column = [&](int x, float val) {  // the area under one column
+    int y = Y(val);
+    uint32_t c = area;
+    if (ui.histQ == hist::Q_A) c = val >= 0 ? mix(BG, OK, 0.35f) : mix(BG, WARN, 0.35f);
+    if (y < base) g.drawFastVLine(x, y, base - y, c);
+    else if (y > base) g.drawFastVLine(x, base, y - base, c);
+  };
+  for (int i = 0; i < hs.cols; i++) {
+    int x = x0 + i;
+    if (hs.has[i]) {
+      int y = Y(hs.avg[i]);
+      if (ui.histQ != hist::Q_V) {
+        // between two records the area goes on, straight from one to the next
+        int from = px >= 0 && x - px <= 12 ? px + 1 : x;
+        for (int k = from; k <= x; k++) column(k, k == x ? hs.avg[i] : pv + (hs.avg[i] - pv) * (k - px) / (x - px));
+      } else if (hs.hi[i] > hs.lo[i]) {
+        g.drawFastVLine(x, Y(hs.hi[i]), Y(hs.lo[i]) - Y(hs.hi[i]) + 1, area);  // the spread
+      }
+      if (px >= 0 && x - px <= 12) g.drawLine(px, py, x, y, line);
+      else g.drawPixel(x, y, line);
+      px = x, py = y, pv = hs.avg[i];
+    }
+    if (ui.histQ == hist::Q_V && hs.has2[i]) {  // the starter battery, thinner and grey
+      int y = Y(hs.avg2[i]);
+      if (px2 >= 0 && x - px2 <= 12) g.drawLine(px2, py2, x, y, DIM);
+      px2 = x, py2 = y;
+    }
+  }
+  g.drawRect(x0, y0, cols, y1 - y0 + 1, LINE);
+  // the time: how long ago at the left, now at the right
+  snprintf(t, sizeof(t), tr("%s ago"), RN[ui.histRange < 3 ? ui.histRange : 0]);
+  text(g, &fS, x0, y1 + 4, t, DIM, textdatum_t::top_left);
+  text(g, &fS, x1, y1 + 4, tr("now"), DIM, textdatum_t::top_right);
+  // a line about the period
+  switch (ui.histQ) {
+    case hist::Q_SOC:
+      scr::fmt(u, sizeof(u), true, hs.socMin, 0, "%");
+      scr::fmt(v, sizeof(v), true, hs.socMax, 0, "%");
+      snprintf(t, sizeof(t), tr("Lowest %s · highest %s"), u, v);
+      break;
+    case hist::Q_V:
+      scr::fmt(u, sizeof(u), true, hs.min, 2, "V");
+      scr::fmt(v, sizeof(v), true, hs.max, 2, "V");
+      snprintf(t, sizeof(t), tr("%s to %s · grey: starter battery"), u, v);
+      break;
+    case hist::Q_A:
+      scr::fmt(u, sizeof(u), true, hs.ahIn, 0, "Ah");
+      scr::fmt(v, sizeof(v), true, hs.ahOut, 0, "Ah");
+      snprintf(t, sizeof(t), tr("Charged %s · used %s"), u, v);
+      break;
+    default: {
+      scr::fmt(u, sizeof(u), true, hs.engAh, 0, "Ah");
+      uint32_t m = hs.engS / 60;
+      if (m < 60) snprintf(v, sizeof(v), "%lu min", (unsigned long)m);
+      else snprintf(v, sizeof(v), "%lu h %lu min", (unsigned long)(m / 60), (unsigned long)(m % 60));
+      snprintf(t, sizeof(t), tr("From the engine %s in %s"), u, v);
+      break;
+    }
+  }
+  text(g, &fM, x0 + cols / 2, y1 + 26, t, INK, textdatum_t::top_center, W - 30);
 }
 
 // ------------------------------------------------------------- menu ----
@@ -684,7 +821,7 @@ void menu(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in) 
 }
 
 void tabs(lgfx::LovyanGFX& g, Page p, const scr::Dev* d, int n) {
-  const char* L[P_COUNT] = {tr("Overview"), tr("Menu")};
+  const char* L[P_COUNT] = {tr("Overview"), tr("History"), tr("Menu")};
   g.fillRect(0, CH, W, TAB_H, BG);
   g.drawFastHLine(0, CH, W, LINE);
   scr::Level bad = worst(d, n);  // something wrong: a dot on Menu
@@ -725,6 +862,7 @@ void draw(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in, 
   g.fillScreen(BG);
   switch (ui.page) {
     case P_HOME: home(g, ui, d, n, in, ms); break;
+    case P_HIST: history(g, ui, in); break;
     default: menu(g, ui, d, n, in); break;
   }
   tabs(g, ui.page, d, n);
@@ -846,6 +984,8 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
     case A_VOICE: ui.voice = !ui.voice; ui.settingsChanged = true; break;
     case A_VOL_DN: ui.volume = stepTo(ui.volume, -1, VOL, 7); ui.settingsChanged = true; break;
     case A_VOL_UP: ui.volume = stepTo(ui.volume, 1, VOL, 7); ui.settingsChanged = true; break;
+    case A_HIST_Q: ui.histQ = (uint8_t)b->arg; break;
+    case A_HIST_RANGE: ui.histRange = (uint8_t)b->arg; break;
     case A_ALARM_DN: ui.alarmSoc = stepTo(ui.alarmSoc, -1, ALARM, 8); ui.settingsChanged = true; break;
     case A_ALARM_UP: ui.alarmSoc = stepTo(ui.alarmSoc, 1, ALARM, 8); ui.settingsChanged = true; break;
     case A_IDLE_DN: ui.idleTenths = stepTo(ui.idleTenths, -1, IDLE, 7); ui.settingsChanged = true; break;
