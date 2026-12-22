@@ -125,6 +125,7 @@ constexpr uint32_t WIFI_TEMP_MS = 30UL * 60 * 1000;
 static uint8_t wifiMode = 0;           // saved: 0 off, 2 always on
 static uint32_t wifiUntil = 0;         // on until then (millis), 0 = not switched on for a while
 static bool wifiRunning = false;
+static bool updateBoot = false;  // started to check or install an update: the home network only, no AP yet
 // WiFi must rest a few seconds between off and on: the ESP32-S3's radio driver crashed when it
 // was started again right after being stopped
 constexpr uint32_t WIFI_SETTLE_MS = 3000;
@@ -999,7 +1000,8 @@ static void wifiStart() {
   WiFi.setSleep(WIFI_PS_NONE);
   WiFi.mode(WIFI_AP);
   esp_wifi_set_ps(WIFI_PS_NONE);
-  WiFi.mode(wifiMode != 2 || wifiSsid.isEmpty() ? WIFI_AP_STA : WIFI_STA);
+  bool ap = (wifiMode != 2 || wifiSsid.isEmpty()) && !updateBoot;
+  WiFi.mode(ap ? WIFI_AP_STA : WIFI_STA);
   TRACE("sta up\n");
   setWifiPower(false);
   staLostAt = staUpAt = 0;
@@ -1007,7 +1009,7 @@ static void wifiStart() {
     WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
     staRetryAt = millis();
   }
-  if (wifiMode != 2 || wifiSsid.isEmpty()) startAp();  // a phone can connect straight away
+  if (ap) startAp();  // a phone can connect straight away
   wifiChangedAt = millis() | 1;
 }
 
@@ -1145,9 +1147,25 @@ void setup() {
   Network.begin();  // the TCP/IP stack, for the web server, without starting WiFi
   setupWeb();
   TRACE("net + web\n");
+  // The web page asked to check for or install an update, and the display restarted for it. WiFi
+  // may have been on only for a while, so it is switched on again, first on the home network
+  // alone (it must reach GitHub), then also as our own network so the page can be opened again.
+  bool upd = netupd::pending();
+  if (upd && wifiSsid.length()) {
+    updateBoot = true;
+    wifiUntil = (millis() + WIFI_TEMP_MS) | 1;
+  }
   if (wifiWanted(millis())) {
     wifiStart();
-    if (wifiMode == 2 && wifiSsid.length()) netupd::atStart(12000);  // GitHub needs the memory Bluetooth takes
+    // GitHub needs memory that Bluetooth takes, so before Bluetooth starts
+    if (wifiSsid.length() && (wifiMode == 2 || updateBoot)) netupd::atStart(updateBoot ? 20000 : 12000);
+    else if (upd) netupd::atStart(0);  // no home network to use: clears the request and says why
+    if (updateBoot) {
+      updateBoot = false;
+      if (wifiMode != 2) startAp();
+    }
+  } else if (upd) {
+    netupd::atStart(0);  // no home network to use: clears the request and says why
   }
   NimBLEDevice::init("");
   TRACE("ble init\n");

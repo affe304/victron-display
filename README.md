@@ -1,4 +1,4 @@
-# Victron Display (Victron-skärm) 1.0.0
+# Victron Display (Victron-skärm)
 
 Freenove FNK0104S (ESP32-S3, 4,0" pekskärm) som läser Victron-enheter via Bluetooth (Instant Readout)
 och visar dem. Den skickar också värdena på NMEA 2000 och till en Cerbo GX, precis som Victron WiFi Bridge
@@ -40,7 +40,7 @@ Klippen är inspelade i förväg med Kokoro (rösten af_heart) och ligger i firm
 ## WiFi
 WiFi är **av** som standard, eftersom det drar ström. Under Inställningar finns knappen WiFi:
 **Slå på** (på i 30 minuter, och längre så länge en telefon är ansluten eller webbsidan är öppen), **Alltid på**
-(behövs för Cerbon och uppdateringar från GitHub) och **Av**.
+(behövs för Cerbon, och då letar skärmen efter uppdateringar vid varje start) och **Av**.
 Första gången, när inga enheter är tillagda, är WiFi på i 30 minuter av sig själv.
 
 När WiFi är på: anslut telefonen till **Victron-Display**, lösenord **victron123**, och öppna
@@ -54,9 +54,18 @@ under NMEA 2000. NMEA 2000 slås på under Inställningar på skärmen (skärmen
 Högtalaren sitter i kortets högtalarkontakt.
 
 ## Flasha
-Öppna https://espressif.github.io/esptool-js/ i Chrome, anslut kortet, tryck Connect, skriv adressen **0x0**,
-välj `victron-display-fnk0104s-full.bin` och tryck Program. Senare uppdateringar: `victron-display-fnk0104s-update.bin`
-på webbsidan under Inställningar, Uppdatera.
+Första gången: öppna https://espressif.github.io/esptool-js/ i Chrome, anslut kortet, tryck Connect, skriv adressen
+**0x0**, välj `victron-display-fnk0104s-full.bin` och tryck Program.
+
+## Uppdatera (OTA)
+Varje push till main bygger firmware på GitHub och lägger ut en release med numret i `firmware/src/fw_version.h`.
+Höj numret för att skärmarna ska se en ny version.
+- **Från GitHub**: på skärmens webbsida, Inställningar: anslut skärmen till ett WiFi med internet. Under
+  Uppdatera skärmen: Sök efter uppdatering, sedan Installera. Skärmen startar om för det (GitHub behöver minnet
+  som Bluetooth använder) och slår på WiFi igen efteråt, även om WiFi bara var påslaget en stund.
+  Med WiFi **Alltid på** letar den efter en ny version vid varje start.
+- **Från en fil**: samma ställe, Eller installera från en fil: `victron-display-fnk0104s-update.bin`. Fungerar
+  utan internet, t.ex. från telefonen på skärmens eget nät.
 
 ## Felsöka
 Kortets USB-port är också en seriell port (115200). Där skrivs start och krascher ut, och man kan skicka
@@ -80,4 +89,4 @@ Kortets USB-port är också en seriell port (115200). Där skrivs start och kras
   under Inställningar.
 - GPIO21 och 14 för CAN-kortet: tagna från 2,8"-kortets IO-kontakt.
 - Felkoderna E-Bnn antas vara samma nummer som batteriet skickar. Larmens ordning (W/A-B01 till B09) följer bryggan.
-- Att uppdatera från GitHub kräver ett repo (affe304/victron-display) som inte finns än.
+- Uppdatering från GitHub och från fil är inte provad på kortet än.

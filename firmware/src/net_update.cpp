@@ -40,6 +40,14 @@ static uint8_t readMode() {
   return m;
 }
 
+bool pending() {
+  Preferences p;
+  p.begin("netupd", true);
+  uint8_t m = p.getUChar("mode", MODE_NORMAL);
+  p.end();
+  return m != MODE_NORMAL;
+}
+
 static void writeMode(uint8_t m) {
   Preferences p;
   p.begin("netupd", false);

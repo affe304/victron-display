@@ -17,6 +17,7 @@ namespace netupd {
 // Call in setup() after WiFi.begin() and before Bluetooth starts: waits up to waitMs for the WiFi,
 // asks GitHub for the latest version and installs it if the user asked for that (then restarts)
 void atStart(uint32_t waitMs);
+bool pending();  // the web page asked to check or install, and the restart for it has happened
 // Call from loop(). sta: connected to a WiFi network (not only our own)
 void service(bool sta);
 void checkNow();             // restarts the bridge to ask GitHub (before Bluetooth starts)
