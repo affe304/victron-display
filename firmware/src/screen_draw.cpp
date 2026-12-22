@@ -309,10 +309,11 @@ float niceStep(float span) {
 void history(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   char t[96], u[32], v[32];
   // what to show, and over how long
-  static const char* const QN[hist::Q_COUNT] = {"SoC", "V", "A", "Engine"};
-  static const int QW[hist::Q_COUNT] = {58, 46, 46, 100};
+  // (solar power is kept too, Q_PV; its button comes when a solar charger is added)
+  static const char* const QN[hist::Q_PV] = {"SoC", "V", "A", "Engine"};
+  static const int QW[hist::Q_PV] = {58, 46, 46, 100};
   const int rw = 58;
-  for (int i = 0, x = 10; i < hist::Q_COUNT; x += QW[i++] + 6)
+  for (int i = 0, x = 10; i < hist::Q_PV; x += QW[i++] + 6)
     button(g, x, 8, QW[i], 36, tr(QN[i]), A_HIST_Q, i, ui.histQ == i ? B_MAIN : B_SOFT,
            width(g, &fM, tr(QN[i])) <= QW[i] - 14 ? &fM : &fS);
   static const char* const RN[3] = {"24 h", "7 d", "30 d"};
@@ -367,6 +368,7 @@ void history(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   uint32_t line = ACC, area = ACC_SOFT;
   if (ui.histQ == hist::Q_ENG) line = OK, area = mix(BG, OK, 0.35f);
   int base = ui.histQ == hist::Q_A ? Y(0) : y1;
+  uint32_t band = mix(BG, line, 0.22f);
   int px = -1, py = 0, px2 = -1, py2 = 0;
   float pv = 0;
   auto column = [&](int x, float val) {  // the area under one column
@@ -380,12 +382,12 @@ void history(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
     int x = x0 + i;
     if (hs.has[i]) {
       int y = Y(hs.avg[i]);
+      if (ui.histQ != hist::Q_SOC && hs.hi[i] > hs.lo[i])  // the lowest and highest second: no peak is lost
+        g.drawFastVLine(x, Y(hs.hi[i]), Y(hs.lo[i]) - Y(hs.hi[i]) + 1, band);
       if (ui.histQ != hist::Q_V) {
         // between two records the area goes on, straight from one to the next
         int from = px >= 0 && x - px <= 12 ? px + 1 : x;
         for (int k = from; k <= x; k++) column(k, k == x ? hs.avg[i] : pv + (hs.avg[i] - pv) * (k - px) / (x - px));
-      } else if (hs.hi[i] > hs.lo[i]) {
-        g.drawFastVLine(x, Y(hs.hi[i]), Y(hs.lo[i]) - Y(hs.hi[i]) + 1, area);  // the spread
       }
       if (px >= 0 && x - px <= 12) g.drawLine(px, py, x, y, line);
       else g.drawPixel(x, y, line);
@@ -414,21 +416,28 @@ void history(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
       scr::fmt(v, sizeof(v), true, hs.max, 2, "V");
       snprintf(t, sizeof(t), tr("%s to %s · grey: starter battery"), u, v);
       break;
-    case hist::Q_A:
+    case hist::Q_A: {
+      char p1[24], p2[24];
       scr::fmt(u, sizeof(u), true, hs.ahIn, 0, "Ah");
       scr::fmt(v, sizeof(v), true, hs.ahOut, 0, "Ah");
-      snprintf(t, sizeof(t), tr("Charged %s · used %s"), u, v);
+      scr::fmt(p1, sizeof(p1), true, hs.aPeakIn, 0, "A");
+      scr::fmt(p2, sizeof(p2), true, -hs.aPeakOut, 0, "A");
+      snprintf(t, sizeof(t), tr("Charged %s · used %s · peaks %s / %s"), u, v, p1, p2);
       break;
+    }
     default: {
+      char p1[24];
       scr::fmt(u, sizeof(u), true, hs.engAh, 0, "Ah");
+      scr::fmt(p1, sizeof(p1), true, hs.engPeak, 0, "A");
       uint32_t m = hs.engS / 60;
       if (m < 60) snprintf(v, sizeof(v), "%lu min", (unsigned long)m);
       else snprintf(v, sizeof(v), "%lu h %lu min", (unsigned long)(m / 60), (unsigned long)(m % 60));
-      snprintf(t, sizeof(t), tr("From the engine %s in %s"), u, v);
+      snprintf(t, sizeof(t), tr("From the engine %s in %s · peak %s"), u, v, p1);
       break;
     }
   }
-  text(g, &fM, x0 + cols / 2, y1 + 26, t, INK, textdatum_t::top_center, W - 30);
+  // the middle font if it fits, else the small one
+  text(g, width(g, &fM, t) <= W - 30 ? &fM : &fS, W / 2, y1 + 26, t, INK, textdatum_t::top_center, W - 30);
 }
 
 // ------------------------------------------------------------- menu ----

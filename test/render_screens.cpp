@@ -69,6 +69,7 @@ static uint32_t fillHistory() {
       int hour = s / 3600;
       double load = (hour >= 18 && hour < 23 ? -9 : -2.5) + 1.2 * sin(s / 900.0);
       double eng = engine && hour >= 9 && hour < 12 ? 62 : 0;
+      if (s % 7200 < 30) load -= 55;  // a short heavy load now and then (the windlass, a kettle)
       double a = load + eng;
       soc += a * 10 / 3600 / 400 * 100;  // 400 Ah bank
       if (soc > 100) soc = 100, a = load < 0 ? 0 : a;

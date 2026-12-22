@@ -72,11 +72,11 @@ int main() {
     CHECK(cols == 12);
   }
   {
-    // the ring going round in a small flash: 4 sectors = 680 records
+    // the ring going round in a small flash: 4 sectors = 408 records
     Mem m(4);
     hist::begin(&m);
     run(5 * 1000, 50, 50, 0, 0);  // 1000 records
-    CHECK(hist::count() >= 680 - 170 && hist::count() <= 680);
+    CHECK(hist::count() >= 408 - 102 && hist::count() <= 408);
     uint32_t c = hist::count();
     hist::begin(&m);
     CHECK(hist::count() == c);
@@ -94,6 +94,27 @@ int main() {
     CHECK(hist::count() == 6);
     hist::begin(&m);
     CHECK(hist::count() == 6);
+  }
+  {
+    // a short peak is kept: 10 seconds of 60 A in 5 minutes of nothing, and the sun
+    Mem m(864);
+    hist::begin(&m);
+    for (int i = 0; i < 300; i++) {
+      float eng = i >= 100 && i < 110 ? 60.0f : 0.0f, a = eng - 5, pv = i < 150 ? 200.0f : 400.0f;
+      hist::feed(T, U, 70, 12.8f - (a < 0 ? 0.0f : 0.0f) + (eng > 0 ? 1.2f : 0.0f), a, eng, 12.7f, pv);
+      T += 1000, U += 1;
+    }
+    hist::feed(T, U, 70, 12.8f, -5, 0, 12.7f, 400);
+    CHECK(hist::count() == 1);
+    hist::Series s;
+    hist::series(hist::Q_ENG, 3600, U, 400, s);
+    CHECK(fabs(s.engPeak - 60) < 0.1 && s.max > 59 && s.has[399] && fabs(s.hi[399] - 60) < 0.1 && s.avg[399] < 3);
+    hist::series(hist::Q_A, 3600, U, 400, s);
+    CHECK(fabs(s.aPeakIn - 55) < 0.1 && fabs(s.aPeakOut - 5) < 0.1);
+    hist::series(hist::Q_V, 3600, U, 400, s);
+    CHECK(fabs(s.max - 14.0f) < 0.02 && fabs(s.min - 12.7f) < 0.02);  // the highest second, and the starter battery
+    hist::series(hist::Q_PV, 3600, U, 400, s);
+    CHECK(fabs(s.pvPeak - 400) < 1 && fabs(s.pvWh - (200 * 150 + 400 * 150) / 3600.0f) < 1);
   }
   printf("history: %d passed, %d failed\n", ok, bad);
   return bad != 0;

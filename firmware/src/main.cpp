@@ -1154,8 +1154,9 @@ struct PartitionFlash : hist::Flash {
   bool read(uint32_t o, void* b, size_t n) override { return esp_partition_read(p, o, b, n) == ESP_OK; }
   bool write(uint32_t o, const void* b, size_t n) override { return esp_partition_write(p, o, b, n) == ESP_OK; }
   bool erase(uint32_t o) override { return esp_partition_erase_range(p, o / 4096 * 4096, 4096) == ESP_OK; }
-  int32_t loadHead() override { return prefs.getInt("histhead", -1); }
-  void saveHead(int32_t s) override { prefs.putInt("histhead", s); }
+  // "histhead2": records of 40 bytes; the 24-byte ones of 1.0.5 (a few minutes at most) are left behind
+  int32_t loadHead() override { return prefs.getInt("histhead2", -1); }
+  void saveHead(int32_t s) override { prefs.putInt("histhead2", s); }
 };
 static PartitionFlash histFlash;
 
@@ -1428,7 +1429,13 @@ static void serviceScreen() {
       float soc = sh.valid ? (float)sh.soc : NAN, v = sh.hasV ? (float)sh.volts : NAN, a = sh.hasA ? (float)sh.amps : NAN;
       float eng = mo.liveUnits ? (mo.hasA && !mo.engineOff ? (float)mo.amps : 0.0f) : NAN;
       float start = sh.hasStarter ? (float)sh.starterV : mo.liveUnits && mo.hasIn ? (float)mo.inV : NAN;
-      hist::feed(now, unixNow(), soc, v, a, eng, start);
+      float pv = NAN;  // all solar chargers together, W
+      for (int i = 0; i < n; i++) {
+        double w;
+        if (view[i].rt == vble::REC_SOLAR && scr::live(view[i]) && scr::get(view[i], "/Yield/Power", w))
+          pv = (isnan(pv) ? 0 : pv) + (float)w;
+      }
+      hist::feed(now, unixNow(), soc, v, a, eng, start, pv);
     }
     // a dark screen lights up for something new: an alarm, a low battery, the engine charging
     static scr::Level wasWorst = scr::L_OK;

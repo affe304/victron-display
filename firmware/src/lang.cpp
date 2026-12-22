@@ -237,8 +237,8 @@ static const char* const SV[][2] = {
     {"now", "nu"},
     {"Lowest %s · highest %s", "Lägst %s · högst %s"},
     {"%s to %s · grey: starter battery", "%s till %s · grått: startbatteri"},
-    {"Charged %s · used %s", "Laddat %s · förbrukat %s"},
-    {"From the engine %s in %s", "Från motorn %s på %s"},
+    {"Charged %s · used %s · peaks %s / %s", "Laddat %s · förbrukat %s · toppar %s / %s"},
+    {"From the engine %s in %s · peak %s", "Från motorn %s på %s · topp %s"},
 };
 
 static const char* const FI[][2] = {
@@ -476,8 +476,8 @@ static const char* const FI[][2] = {
     {"now", "nyt"},
     {"Lowest %s · highest %s", "Alin %s · ylin %s"},
     {"%s to %s · grey: starter battery", "%s – %s · harmaa: starttiakku"},
-    {"Charged %s · used %s", "Ladattu %s · käytetty %s"},
-    {"From the engine %s in %s", "Moottorista %s, aika %s"},
+    {"Charged %s · used %s · peaks %s / %s", "Ladattu %s · käytetty %s · huiput %s / %s"},
+    {"From the engine %s in %s · peak %s", "Moottorista %s, aika %s · huippu %s"},
 };
 
 template <size_t N>

@@ -20,8 +20,11 @@ Se "Det här är inte kontrollerat" längst ner.
 - **Historik** (fliken mellan Översikt och Meny), som Victrons VRM: välj **SoC**, **V** (servicebatteriet, och
   startbatteriet i grått), **A** (laddning grönt, urladdning brunt) eller **Motor** (Orion XS), över **24 h**,
   **7 d** eller **30 d**. Ljusgrön bakgrund där motorn laddade. Under grafen: lägst och högst, eller laddade och
-  förbrukade Ah för perioden. En punkt sparas var 5:e minut i kortets lediga flashminne (räcker cirka 1,5 år) och
-  finns kvar efter omstart och uppdatering. Klockan tas från NMEA 2000 (PGN 126992, från GPS eller plotter) eller
+  förbrukade Ah och de högsta strömmarna för perioden. Var 5:e minut sparas medelvärdet av varje sekund, och för
+  spänning, ström, motorladdning och solkraft även den lägsta och högsta sekunden: en kort topp syns som ett
+  ljust streck i grafen och kommer aldrig bort. Laddade och förbrukade Ah räknas sekund för sekund. Sparas i kortets
+  lediga flashminne (räcker cirka 10 månader) och finns kvar efter omstart och uppdatering. Solkraft (alla
+  solcellsregulatorer ihop) sparas redan; en egen knapp för den kommer när en regulator läggs till. Klockan tas från NMEA 2000 (PGN 126992, från GPS eller plotter) eller
   från internet. Utan klocka räknas punkterna bakåt 5 minuter styck, så tid då skärmen var avstängd trycks ihop.
 - **Meny**: enhetslista som på Cerbon. Varje rad visar läge och värden, med fel i rött. Tryck på en rad för detaljer.
   Batterierna (SuperPack NG) visar felet i klartext, till exempel "E-B44 Säkerhetsspärr" eller "A-B01 Låg cellspänning".
