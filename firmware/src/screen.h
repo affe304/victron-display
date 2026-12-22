@@ -8,8 +8,9 @@ namespace screen {
 void begin(uint8_t bright, bool flip, bool voice, uint8_t volume, bool night, uint8_t sleepMin,
            uint8_t idleTenths, uint8_t alarmSoc);
 void message(const char* line);  // while starting
-// Call from loop(). Reads the touch screen and redraws twice a second (the pulsing "Engine
-// charging" more often). After ui.sleepMin minutes without a touch the backlight goes off; the
+// Call from loop(). Reads the touch screen and redraws twice a second on the pages with live
+// values, once a second on the others (the pulsing "Engine charging" more often). Only what
+// changed is sent to the panel. After ui.sleepMin minutes without a touch the backlight goes off; the
 // next touch only wakes it.
 void service(const scr::Dev* d, int n, Info& in, const Actions& a);
 // True once after a setting was changed on the screen, so main can save it
@@ -17,5 +18,8 @@ bool settingsChanged(Ui& out);
 void redraw();  // soon, e.g. after a device was added from the web page
 void wake();    // light the screen again, e.g. for a new alarm
 void showWifi(); // open the WiFi menu, e.g. after the restart that checked for an update
+// How long drawing and sending pictures takes, for the serial console: one line; reset: start
+// the maxima over
+void stats(char* out, size_t n, bool reset);
 
 }  // namespace screen

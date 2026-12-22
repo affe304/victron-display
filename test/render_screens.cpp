@@ -8,6 +8,7 @@
 #include "screen_draw.h"
 #include "history.h"
 #include "demo.h"
+#include "frame_diff.h"
 #include <chrono>
 
 struct Pack {  // little endian bit fields, LSB first, like Victron's records
@@ -271,6 +272,52 @@ int main() {
       ui.view = screen::V_SETTINGS; page(s, ui, d3, dm, "test/out/67-demo-settings.ppm");
       screen::Info off = dm; off.demo = false;
       page(s, ui, v, off, "test/out/68-settings-demo-off.ppm");
+      // how much of the picture changes from one second to the next (what the panel is sent)
+      {
+        LGFX_Sprite a(&s), b(&s);
+        a.setColorDepth(16), b.setColorDepth(16);
+        a.createSprite(screen::W, screen::H), b.createSprite(screen::W, screen::H);
+        screen::Ui u2; u2.page = screen::P_HOME;
+        const char* pn[] = {"overview", "solar", "devices"};
+        screen::Page pg[] = {screen::P_HOME, screen::P_SOLAR, screen::P_MENU};
+        for (int p = 0; p < 3; p++) {
+          u2.page = pg[p]; u2.view = screen::V_LIST;
+          double sum = 0; int nn = 0;
+          for (uint32_t t = 30000; t < 270000; t += 1000) {
+            std::vector<scr::Dev> x = at(t);  // the demo's values live in one place: draw before the next
+            screen::draw(a, u2, x.data(), x.size(), dm, t);
+            std::vector<scr::Dev> y = at(t + 1000);
+            screen::draw(b, u2, y.data(), y.size(), dm, t + 1000);
+            uint32_t px = framediff::changes((uint16_t*)b.getBuffer(), (uint16_t*)a.getBuffer(), screen::W, screen::H,
+                                             [](int, int, int, int) {});
+            sum += px * 100.0 / (screen::W * screen::H), nn++;
+          }
+          printf("  (%s: %.1f %% sent per second on average)\n", pn[p], sum / nn);
+          // the same way as screen.cpp: a "panel" that gets only the changed parts, through its
+          // clip rectangle, must end up equal to the new picture
+          LGFX_Sprite panel(&s);
+          panel.setColorDepth(16), panel.createSprite(screen::W, screen::H);
+          std::vector<uint16_t> shown(screen::W * screen::H);
+          std::vector<scr::Dev> x = at(60000);
+          screen::draw(a, u2, x.data(), x.size(), dm, 60000);
+          a.pushSprite(&panel, 0, 0);
+          memcpy(shown.data(), a.getBuffer(), shown.size() * 2);
+          bool same = true;
+          for (uint32_t t = 61000; t < 250000; t += 7000) {
+            std::vector<scr::Dev> y = at(t);
+            screen::draw(a, u2, y.data(), y.size(), dm, t);
+            uint16_t* f = (uint16_t*)a.getBuffer();
+            framediff::changes(f, shown.data(), screen::W, screen::H, [&](int cx, int cy, int cw, int ch) {
+              panel.setClipRect(cx, cy, cw, ch);
+              a.pushSprite(&panel, 0, 0);
+              memcpy(shown.data() + cy * screen::W, f + cy * screen::W, ch * screen::W * 2);
+            });
+            panel.clearClipRect();
+            same &= !memcmp(panel.getBuffer(), f, shown.size() * 2);
+          }
+          printf("  (%s: the panel %s the picture after sending only the changes)\n", pn[p], same ? "equals" : "DIFFERS FROM");
+        }
+      }
       ui.page = screen::P_HIST; ui.view = screen::V_LIST;
       const char* qn[5] = {"soc", "v", "a", "engine", "solar"};
       char f[64];

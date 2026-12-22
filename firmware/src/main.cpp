@@ -362,7 +362,9 @@ static void startScan() {
   scan->setActiveScan(true);  // the device name comes in the scan response
   scan->setMaxResults(0);
   scan->setInterval(100);
-  scan->setWindow(apOn ? 25 : 60);  // WiFi shares the radio; our own network needs more of it
+  // WiFi shares the radio (our own network needs more of it); with WiFi off Bluetooth listens all the
+  // time, so the values come as often as the devices send them
+  scan->setWindow(!wifiRunning ? 100 : apOn ? 25 : 60);
   scan->start(0, false, true);
 }
 
@@ -1052,6 +1054,7 @@ static void wifiStart() {
     staRetryAt = millis();
   }
   if (ap) startAp();  // a phone can connect straight away
+  else startScan();   // Bluetooth now shares the radio with WiFi
   wifiChangedAt = millis() | 1;
 }
 
@@ -1345,8 +1348,10 @@ void setup() {
 }
 
 // Serial console (diagnostics without the web page): n = NMEA 2000 on, o = off, s = status,
-// d = demo mode on or off.
+// d = demo mode on or off, t = timings (T: and start them over).
 // While NMEA 2000 is on, a status line is also printed every 5 s.
+static void serialTimes(bool reset);  // below, beside loop()
+
 static void serialStatus() {
   uint32_t now = millis();
   Serial.printf("[%lus] wifi %s ssid=%s ip=%s gw=%s rssi=%d ap=%d heap=%u\n", (unsigned long)(now / 1000),
@@ -1387,6 +1392,8 @@ static void serviceSerial() {
       uint8_t b = V_BEEP;
       voiceSay(&b, 1, true);
       Serial.println("beep");
+    } else if (c == 't' || c == 'T') {  // timings; T also starts them over
+      serialTimes(c == 'T');
     } else if (c == 'd') {  // the demo mode on or off
       actDemo(!demoOn);
       screen::redraw();
@@ -1568,8 +1575,42 @@ static void serviceScreen() {
   }
 }
 
+// How long the parts of loop() take, for the serial console (t): the longest and the average
+struct LoopPart {
+  const char* name;
+  uint32_t maxUs, sumUs;
+};
+static LoopPart parts[] = {{"wifi", 0, 0},  {"web", 0, 0},    {"cerbo", 0, 0},  {"devices", 0, 0},
+                           {"clock", 0, 0}, {"screen", 0, 0}, {"n2k", 0, 0},    {"serial", 0, 0},
+                           {"update", 0, 0}, {"ble", 0, 0}};
+static uint32_t loopsTimed = 0, loopMaxUs = 0;
+#define TIMED(i, ...)                                   \
+  do {                                                  \
+    uint32_t _t = micros();                             \
+    __VA_ARGS__;                                        \
+    uint32_t _d = micros() - _t;                        \
+    if (_d > parts[i].maxUs) parts[i].maxUs = _d;       \
+    parts[i].sumUs += _d;                               \
+  } while (0)
+
+static void serialTimes(bool reset) {
+  char t[160];
+  screen::stats(t, sizeof(t), reset);
+  Serial.println(t);
+  uint32_t k = loopsTimed ? loopsTimed : 1;
+  Serial.printf("loop: %u rounds, longest %u ms; longest/average per part:", (unsigned)loopsTimed,
+                (unsigned)(loopMaxUs / 1000));
+  for (auto& p : parts) Serial.printf(" %s %u ms/%u us", p.name, (unsigned)(p.maxUs / 1000), (unsigned)(p.sumUs / k));
+  Serial.printf("\nheap %u (smallest %u), psram %u\n", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap(),
+                (unsigned)ESP.getFreePsram());
+  if (reset) {
+    for (auto& p : parts) p.maxUs = p.sumUs = 0;
+    loopsTimed = loopMaxUs = 0;
+  }
+}
+
 void loop() {
-  uint32_t now = millis();
+  uint32_t now = millis(), loopStart = micros();
 #ifdef BOOT_TRACE
   static uint32_t loops = 0;
   if (loops < 3 || (loops % 500) == 0) TRACE("loop %u heap=%u\n", (unsigned)loops, (unsigned)ESP.getFreeHeap());
@@ -1578,40 +1619,44 @@ void loop() {
   if (restartAt && (int32_t)(now - restartAt) > 0) ESP.restart();
 
   if (wifiWanted(now)) {
-    wifiStart();
-    if (wifiRunning) {
+    TIMED(0, wifiStart(); if (wifiRunning) {
       serviceWifi();
       if (apOn) dns.processNextRequest();
-    }
+    });
     // a phone on our network, or the page open: keep WiFi on a while longer
     if (wifiUntil && ((apOn && WiFi.softAPgetStationNum()) || (webAt && now - webAt < 60000)) &&
         (int32_t)(wifiUntil - now) < 300000)
       wifiUntil = (now + 300000) | 1;
   } else {
     wifiUntil = 0;
-    wifiStop();
+    TIMED(0, wifiStop());
   }
-  if (wifiRunning) server.handleClient();
+  if (wifiRunning) TIMED(1, server.handleClient());
 
   if (udpOn) {
-    receiveAcks();
-    if (cerboManual.isEmpty() && cerboKnown && now - lastAck > CERBO_LOST_MS) cerboKnown = false;  // look again
-    if (!lastHello || now - lastHello > HELLO_INTERVAL_MS) {
-      lastHello = now ? now : 1;
-      sendHello();
-    }
+    TIMED(2, receiveAcks();
+          if (cerboManual.isEmpty() && cerboKnown && now - lastAck > CERBO_LOST_MS) cerboKnown = false;  // look again
+          if (!lastHello || now - lastHello > HELLO_INTERVAL_MS) {
+            lastHello = now ? now : 1;
+            sendHello();
+          });
   }
-  serviceDevices();
-  serviceClock();
-  serviceScreen();
-  serviceN2k();
-  serviceSerial();
-  netupd::service(WiFi.status() == WL_CONNECTED);
+  TIMED(3, serviceDevices());
+  TIMED(4, serviceClock());
+  TIMED(5, serviceScreen());
+  TIMED(6, serviceN2k());
+  TIMED(7, serviceSerial());
+  TIMED(8, netupd::service(WiFi.status() == WL_CONNECTED));
+  {
+    uint32_t d = micros() - loopStart;
+    loopsTimed++;
+    if (d > loopMaxUs) loopMaxUs = d;
+  }
 
   static uint32_t scanCheck = 0;
   if (now - scanCheck > 5000) {
     scanCheck = now;
-    if (bleUp && !Update.isRunning() && !NimBLEDevice::getScan()->isScanning()) startScan();
+    if (bleUp && !Update.isRunning() && !NimBLEDevice::getScan()->isScanning()) TIMED(9, startScan());
     static bool told = false;
     if (WiFi.status() == WL_CONNECTED && !told) {
       told = true;

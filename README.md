@@ -102,7 +102,12 @@ Höj numret för att skärmarna ska se en ny version.
 ## Felsöka
 Kortets USB-port är också en seriell port (115200). Där skrivs start och krascher ut, och man kan skicka
 `s` (status), `w` (WiFi på i 30 minuter), `x` (WiFi av), `n`/`o` (NMEA 2000 på/av, startar om), `d` (demoläge på/av),
-`b` (ett pip).
+`b` (ett pip), `t` (tider: hur länge skärmen ritar och skickar bilden, och längsta tiden för varje del av
+programmets slinga; `T` nollställer dem också).
+
+Skärmen ritar hela bilden i minnet men skickar bara de delar som ändrats till panelen (en hel bild tar cirka
+65 ms, en ny siffra några få). Sidor med levande värden ritas om två gånger i sekunden, övriga en gång.
+När WiFi är av lyssnar Bluetooth hela tiden; med WiFi på delas radion.
 `pio run -e fnk0104s_debug` bygger en version som skriver ut varje steg i starten.
 
 ## Bygga

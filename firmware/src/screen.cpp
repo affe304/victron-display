@@ -1,6 +1,8 @@
 #include "screen.h"
 
 #include <Arduino.h>
+#include <esp_heap_caps.h>
+#include "frame_diff.h"
 
 namespace screen {
 namespace {
@@ -81,6 +83,38 @@ class Panel : public lgfx::LGFX_Device {
 Panel lcd;
 LGFX_Sprite frame(&lcd);
 bool useFrame = false;  // false: no PSRAM for a whole frame, draw straight on the panel
+// What the panel shows now, so only what changed is sent (a whole picture takes about 65 ms)
+uint16_t* shown = nullptr;
+bool shownOk = false;
+
+// timings for the serial console
+struct Stats {
+  uint32_t draws = 0, drawSum = 0, drawMax = 0, sendSum = 0, sendMax = 0, pxSum = 0, full = 0;
+} st;
+
+// Sends the frame: all of it the first time, after that only what differs from what is shown
+void send() {
+  uint32_t t0 = micros(), px;
+  uint16_t* f = (uint16_t*)frame.getBuffer();
+  if (!shown || !shownOk || !f) {
+    frame.pushSprite(0, 0);
+    if (shown && f) memcpy(shown, f, (size_t)W * H * 2), shownOk = true;
+    px = (uint32_t)W * H;
+    st.full++;
+  } else {
+    lcd.startWrite();
+    px = framediff::changes(f, shown, W, H, [&](int x, int y, int w, int h) {
+      lcd.setClipRect(x, y, w, h);
+      frame.pushSprite(0, 0);
+      memcpy(shown + (size_t)y * W, f + (size_t)y * W, (size_t)h * W * 2);  // whole rows: the rest is equal
+    });
+    lcd.clearClipRect();
+    lcd.endWrite();
+  }
+  uint32_t ms = (micros() - t0 + 500) / 1000;
+  st.sendSum += ms, st.pxSum += px / 100;
+  if (ms > st.sendMax) st.sendMax = ms;
+}
 Ui ui;
 bool dirty = true, wasTouched = false, flipped = false;
 bool asleep = false;     // the screen saver: backlight off until a touch
@@ -97,6 +131,7 @@ void apply() {
   if (ui.flip != flipped) {
     flipped = ui.flip;
     lcd.setRotation(flipped ? 3 : 1);
+    shownOk = false;  // the panel's picture is turned: send all of it
   }
 }
 
@@ -121,12 +156,14 @@ void begin(uint8_t bright, bool flip, bool voice, uint8_t volume, bool night, ui
   frame.setColorDepth(16);
   frame.setPsram(true);
   useFrame = frame.createSprite(W, H) != nullptr;
+  if (useFrame) shown = (uint16_t*)heap_caps_malloc((size_t)W * H * 2, MALLOC_CAP_SPIRAM);
 }
 
 void message(const char* line) {
   if (useFrame) {
     splash(frame, line, ui.night);
-    frame.pushSprite(0, 0);
+    shownOk = false;
+    send();
   } else {
     splash(lcd, line, ui.night);
   }
@@ -165,12 +202,19 @@ void service(const scr::Dev* d, int n, Info& in, const Actions& a) {
       return;
     }
   }
-  if (dirty || now - lastDraw >= 500) {
+  // live values twice a second; the history, the settings and the like once a second
+  const bool live = ui.page == P_HOME || ui.page == P_SOLAR ||
+                    (ui.page == P_MENU && (ui.view == V_LIST || ui.view == V_DEVICE || ui.view == V_NEAR));
+  if (dirty || now - lastDraw >= (live ? 500u : 1000u)) {
     dirty = false;
     lastDraw = lastPulse = now;
     if (useFrame) {
+      uint32_t t0 = micros();
       draw(frame, ui, d, n, in, now);
-      frame.pushSprite(0, 0);
+      uint32_t ms = (micros() - t0 + 500) / 1000;
+      st.draws++, st.drawSum += ms;
+      if (ms > st.drawMax) st.drawMax = ms;
+      send();
     } else {
       lcd.startWrite();
       draw(lcd, ui, d, n, in, now);
@@ -187,6 +231,9 @@ void service(const scr::Dev* d, int n, Info& in, const Actions& a) {
       lcd.setClipRect(px, py, pw, ph);
       frame.pushSprite(0, 0);
       lcd.clearClipRect();
+      uint16_t* f = (uint16_t*)frame.getBuffer();
+      if (shown && f && py >= 0 && py + ph <= H)  // the panel shows these rows of the frame now
+        memcpy(shown + (size_t)py * W, f + (size_t)py * W, (size_t)ph * W * 2);
     } else {
       lcd.startWrite();
       drawPulse(lcd, now, px, py, pw, ph);
@@ -211,6 +258,14 @@ bool settingsChanged(Ui& out) {
 }
 
 void redraw() { dirty = true; }
+
+void stats(char* out, size_t n, bool reset) {
+  uint32_t k = st.draws ? st.draws : 1;
+  snprintf(out, n, "screen: %u pictures, draw %u ms (max %u), send %u ms (max %u), %u%% sent, %u full",
+           (unsigned)st.draws, (unsigned)(st.drawSum / k), (unsigned)st.drawMax, (unsigned)(st.sendSum / k),
+           (unsigned)st.sendMax, (unsigned)(st.pxSum / k * 100 / (W * H / 100)), (unsigned)st.full);
+  if (reset) st = Stats();
+}
 
 void showWifi() {
   ui.page = P_MENU;
