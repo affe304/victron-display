@@ -231,6 +231,32 @@ int main() {
     run(2000 + 16 * 60000); CHECK(!w.alarmOn && !has(o, V_BEEP));  // switched off
   }
 
+  // an Orion-Tr's connection, from its voltages
+  {
+    scr::TrGuess g;
+    for (int i = 0; i < 30; i++) g.add(13.25, 13.5, false, true, 13.32, true, 14.1);  // the engine charges: alike?
+    CHECK(g.way() == scr::TR_LOAD);  // 13,25 is next to the service battery's 13,32, far from 14,1
+    scr::TrGuess same;
+    for (int i = 0; i < 30; i++) same.add(14.0, 13.5, false, true, 14.05, true, 14.1);  // within 0,3 V: no evidence
+    CHECK(same.way() == scr::TR_AUTO && same.from == 0);
+    scr::TrGuess ch;  // from the starter battery (12,7 V) into the service battery (13,3 V), charging
+    for (int i = 0; i < 30; i++) ch.add(12.62, 13.31, true, true, 13.30, true, 12.70);
+    CHECK(ch.way() == scr::TR_CHARGER);
+    scr::TrGuess ot;  // from the starter battery to something else at 13,8 V
+    for (int i = 0; i < 30; i++) ot.add(12.62, 13.80, true, true, 13.20, true, 12.70);
+    CHECK(ot.way() == scr::TR_OTHER);
+    scr::TrGuess none;  // no starter battery known: nothing to compare
+    for (int i = 0; i < 30; i++) none.add(13.2, 13.5, true, true, 13.3, false, 0);
+    CHECK(none.way() == scr::TR_AUTO);
+    scr::Dev tr;
+    tr.rt = vble::REC_DCDC;
+    CHECK(scr::trWay(tr) == scr::TR_LOAD);  // nothing known: as from the service battery
+    tr.guess = scr::TR_OTHER;
+    CHECK(scr::trWay(tr) == scr::TR_OTHER);
+    tr.works = scr::TR_CHARGER;
+    CHECK(scr::trWay(tr) == scr::TR_CHARGER);  // the user's choice first
+  }
+
   printf("%d passed, %d failed\n", ok, bad);
   return bad != 0;
 }

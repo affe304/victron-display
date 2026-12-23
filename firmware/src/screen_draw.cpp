@@ -72,7 +72,7 @@ enum Act : uint8_t {
   A_TAB, A_SAY, A_SETTINGS, A_WIFI, A_N2K, A_LANG, A_DIM, A_BRIGHT, A_FLIP, A_THEME, A_VOICE, A_VOL_DN, A_VOL_UP,
   A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_ALARM_DN, A_ALARM_UP, A_HIST_Q, A_HIST_RANGE, A_SOLAR_GRAPH, A_DEMO, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
   A_KBDEL, A_KBSHIFT, A_KBSYM, A_KBOK, A_UPD_CHECK, A_UPD_INSTALL, A_BACK, A_ADD, A_DEV, A_NEAR, A_KEYCH, A_KEYDEL, A_KEYOK, A_DELETE, A_UP, A_DOWN,
-  A_BACKUP_OPEN, A_BK_SAVE, A_BK_RESTORE, A_GROUP
+  A_BACKUP_OPEN, A_BK_SAVE, A_BK_RESTORE, A_GROUP, A_TR_WAY
 };
 struct Btn { int16_t x, y, w, h; Act act; int16_t arg; bool round; };  // round: a card of its own, as wide
 Btn btns[56];
@@ -349,7 +349,7 @@ void amps(char* out, size_t n, double a) { scr::fmt(out, n, true, a, fabs(a) < 9
 // power on the right, and lines between them that turn blue with a dot running along while energy flows.
 constexpr int SRC_X = 10, SRC_W = 130, SRC_H = 108, ENG_Y = 16, SOL_Y = 144, MID_Y = 80;
 constexpr int BAT_X = 192, BAT_Y = 22, BAT_W = 132, BAT_H = 224;
-constexpr int LOAD_X = 366, LOAD_Y = 88, LOAD_W = 104, LOAD_H = 92;
+constexpr int LOAD_X = 366, LOAD_Y = 80, LOAD_W = 104, LOAD_H = 108;
 
 struct FlowNow {
   bool left = false, two = false;  // a line to the battery on the left; two: from the engine and from the sun
@@ -602,14 +602,23 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
     text(g, &fT, lx + 19, LOAD_Y + 16, tr("Loads"), DIM, textdatum_t::middle_left, LOAD_X + LOAD_W - 2 - lx - 19);
     if (known) {
       amps(t, sizeof(t), la);
-      figure(g, &fV, lx, LOAD_Y + 54, t, "A", INK, UNIT, lw, 0, 30.0f / 32);
+      figure(g, &fV, lx, LOAD_Y + 62, t, "A", INK, UNIT, lw, 0, 30.0f / 32);
       if (sh.hasV) {
         scr::fmt(u, sizeof(u), true, la * sh.volts, 0, "W");
-        text(g, &fT, lx, LOAD_Y + 75, u, DIM, textdatum_t::baseline_left, lw);
+        text(g, &fT, lx, LOAD_Y + 83, u, DIM, textdatum_t::baseline_left, lw);
       }
     } else {
-      figure(g, &fV, lx, LOAD_Y + 54, "–", "", FAINT, UNIT, lw, 0, 30.0f / 32);
+      figure(g, &fV, lx, LOAD_Y + 62, "–", "", FAINT, UNIT, lw, 0, 30.0f / 32);
     }
+    // an Orion-Tr sends no current: say whether what it takes is in the figure, or what it gives is not
+    bool trIn = false, trOut = false;
+    for (int i = 0; i < n; i++)
+      if (d[i].rt == vble::REC_DCDC && scr::trRunning(d[i])) {
+        uint8_t w = scr::trWay(d[i]);
+        if (w == scr::TR_LOAD) trIn = true;
+        else if (w == scr::TR_CHARGER) trOut = true;
+      }
+    if (trIn || trOut) text(g, &fT, lx, LOAD_Y + 98, tr(trIn ? "incl. Orion-Tr" : "excl. Orion-Tr"), DIM, textdatum_t::baseline_left, lw + 4);
     if (groupCount(d, n, G_LOADS)) reg(LOAD_X, LOAD_Y, LOAD_W, LOAD_H, A_GROUP, G_LOADS, true);  // the Orion-Tr …
   }
 
@@ -1117,6 +1126,45 @@ void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info
     }
   }
   int y = 52 + ((k + 2) / 3) * (ch + gap);
+  // how it is heard
+  uint32_t sec = x.heard / 1000;
+  if (x.heard != scr::NEVER) {
+    if (x.heard < 10000) scr::fmt(ago, sizeof(ago), true, x.heard / 1000.0, 1, "s");
+    else if (sec < 90) snprintf(ago, sizeof(ago), "%u s", (unsigned)sec);
+    else snprintf(ago, sizeof(ago), "%u min", (unsigned)((sec + 30) / 60));
+  }
+  if (x.rt == vble::REC_DCDC) {
+    // the Orion-Tr sends no current: how it is connected says where what it takes goes
+    text(g, &fT, 12, y + 14, tr("How it is connected"), DIM, textdatum_t::baseline_left, 200);
+    if (x.heard == scr::NEVER) snprintf(t, sizeof(t), "%s", tr("Not heard since start"));
+    else snprintf(t, sizeof(t), tr("Signal %d dBm · %s ago"), x.rssi, ago);
+    text(g, &fT, W - 12, y + 14, t, x.heard == scr::NEVER || x.rssi < -88 ? WARN : DIM, textdatum_t::baseline_right, 230);
+    static const char* const WAY[4] = {"Automatic", "Takes from the service battery", "Charges the service battery",
+                                       "Not on the service battery"};
+    const int bw = (W - 20 - gap) / 2, bh = 34;
+    for (int i = 0; i < 4; i++) {
+      int bx = 10 + (i % 2) * (bw + gap), by = y + 20 + (i / 2) * (bh + 6);
+      const char* l = tr(WAY[i]);
+      button(g, bx, by, bw, bh, l, A_TR_WAY, i, x.works == i ? B_MAIN : B_SOFT,
+             width(g, &fSM, l) <= bw - 12 ? &fSM : &fT, !demoNow || x.works == i);
+    }
+    int ty = y + 20 + 2 * (bh + 6) + 12;
+    if (x.works == scr::TR_AUTO) {
+      static const char* const SEEN[4] = {
+          "Not known yet: it shows with the engine off.",
+          "Seen from the voltages: it takes from the service battery.",
+          "Seen from the voltages: it charges the service battery.",
+          "Seen from the voltages: it is not on the service battery."};
+      text(g, &fT, 12, ty, tr(SEEN[x.guess & 3]), x.guess ? ACC : DIM, textdatum_t::baseline_left, W - 24);
+      ty += 15;
+    }
+    static const char* const WHAT[4] = {
+        "", "It sends no current. What it takes from the service battery is part of Loads on the overview.",
+        "It sends no current. What it gives the service battery is missing from Loads, so Loads shows too little.",
+        "It does not use the service battery, so it is not part of Loads."};
+    wrap(g, &fT, 12, ty, tr(WHAT[scr::trWay(x)]), DIM, W - 24, 15);
+    return;
+  }
   if (x.rt == vble::REC_BATTERY_MONITOR) {
     // the overview says the battery is idle while the current, either way, is below this; and a
     // beep and the voice under this state of charge
@@ -1136,14 +1184,8 @@ void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info
     wrap(g, &fS, 14, y + 18, s.line, s.level >= scr::L_WARN ? levelColor(s.level) : DIM, W - 28, 20);
   }
   // how it is heard, and what it is
-  uint32_t sec = x.heard / 1000;
   if (x.heard == scr::NEVER) snprintf(t, sizeof(t), "%s", tr("Not heard since start"));
-  else {
-    if (x.heard < 10000) scr::fmt(ago, sizeof(ago), true, x.heard / 1000.0, 1, "s");
-    else if (sec < 90) snprintf(ago, sizeof(ago), "%u s", (unsigned)sec);
-    else snprintf(ago, sizeof(ago), "%u min", (unsigned)((sec + 30) / 60));
-    snprintf(t, sizeof(t), tr("Signal %d dBm · heard %s ago"), x.rssi, ago);
-  }
+  else snprintf(t, sizeof(t), tr("Signal %d dBm · heard %s ago"), x.rssi, ago);
   const char* tn = typeName(x.rt);
   int tw = width(g, &fT, tn);
   text(g, &fT, 12, 252, t, x.heard == scr::NEVER || x.rssi < -88 ? WARN : DIM, textdatum_t::baseline_left,
@@ -1746,6 +1788,9 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
       ui.view = V_LIST;
       ui.scroll = 0;
       ui.group = 0;
+      break;
+    case A_TR_WAY:
+      if (a.trWay && ui.sel >= 0 && ui.sel < n) a.trWay(ui.sel, (uint8_t)b->arg);
       break;
     case A_GROUP: {  // a card on the overview: its one device, or a list of its devices
       int first = -1, k = groupCount(d, n, (uint8_t)b->arg, &first);

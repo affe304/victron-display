@@ -84,6 +84,7 @@ struct Actions {
   const char* (*updInstall)() = nullptr; // install the newer version (restarts)
   void (*demo)(bool on) = nullptr;       // the demo mode on or off
   void (*backupLook)() = nullptr;        // the backup page opened: look at the SD card again
+  void (*trWay)(int device, uint8_t way) = nullptr;  // an Orion-Tr: how it is connected (scr::TrWay)
   const char* (*backupSave)() = nullptr;     // a backup on the card now; nullptr = ok, else an error
   const char* (*backupRestore)() = nullptr;  // put the card's backup back (restarts); nullptr = ok
 };

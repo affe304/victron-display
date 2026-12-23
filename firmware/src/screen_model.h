@@ -26,6 +26,8 @@ struct Dev {
   const vble::Decoded* dec = nullptr;  // null: no values yet
   const uint8_t* plain = nullptr;      // decrypted payload, for the BMS bit fields
   uint8_t plainLen = 0;
+  uint8_t works = 0;  // an Orion-Tr: how it is connected as the user chose it (TrWay), 0 automatic
+  uint8_t guess = 0;  // and as the voltages have shown it (TrWay), 0 not known yet
 };
 
 enum Level : uint8_t { L_OK, L_INFO, L_WARN, L_BAD };
@@ -126,5 +128,27 @@ struct Summary {
   char line[128];
 };
 Summary summary(const Dev& d);
+
+// ---- the Orion-Tr Smart: it sends no current, only its input and output voltages. How it is
+// connected says whether what it takes is part of Loads on the overview, or missing from them.
+enum TrWay : uint8_t {
+  TR_AUTO,     // as the voltages show
+  TR_LOAD,     // takes from the service battery (on the SmartShunt's side): part of Loads
+  TR_CHARGER,  // charges the service battery (from the starter battery): Loads shows that much too little
+  TR_OTHER,    // not on the service battery (from the starter battery to another one)
+};
+// The way that counts: the user's choice, else the guess, else as from the service battery
+uint8_t trWay(const Dev& d);
+// Charging or giving power now (bulk, absorption, float, equalize, power supply)
+bool trRunning(const Dev& d);
+// The evidence, a second at a time: the input voltage next to the service battery's and the starter
+// battery's, the output next to the service battery's. Only when the two batteries differ by 0.3 V
+// or more (the engine off), as they are alike while the engine charges both.
+struct TrGuess {
+  int16_t from = 0;  // > 0: from the service battery, < 0: from the starter battery
+  int16_t to = 0;    // > 0: its output is at the service battery's voltage while it charges
+  void add(double in, double out, bool charging, bool hasSvc, double svc, bool hasStart, double start);
+  uint8_t way() const;  // TrWay, TR_AUTO while not known
+};
 
 }  // namespace scr

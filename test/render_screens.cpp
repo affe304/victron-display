@@ -460,6 +460,13 @@ int main() {
       scr::lang = scr::LANG_SV; ui.page = screen::P_HOME; ui.view = screen::V_LIST; page(s, ui, d4, dm, "test/out/69g-demo-engine-sv.ppm");
       ui.page = screen::P_MENU; ui.view = screen::V_DEVICE; ui.sel = 8; page(s, ui, d4, dm, "test/out/69h-demo-mppt-sv.ppm");
       ui.sel = 3; page(s, ui, d4, dm, "test/out/69i-demo-orion-tr-sv.ppm");
+      scr::lang = scr::LANG_FI; page(s, ui, d4, dm, "test/out/69j-demo-orion-tr-fi.ppm");
+      scr::lang = scr::LANG_EN; page(s, ui, d4, dm, "test/out/69k-demo-orion-tr.ppm");
+      { std::vector<scr::Dev> d5 = d4; d5[3].guess = scr::TR_LOAD; page(s, ui, d5, dm, "test/out/69l-orion-tr-guessed.ppm");
+        d5[3].works = scr::TR_CHARGER; page(s, ui, d5, dm, "test/out/69m-orion-tr-charger.ppm");
+        ui.page = screen::P_HOME; ui.view = screen::V_LIST; page(s, ui, d5, dm, "test/out/69n-overview-tr-charger.ppm");
+        ui.page = screen::P_MENU; ui.view = screen::V_DEVICE; }
+      scr::lang = scr::LANG_SV;
       scr::lang = scr::LANG_EN;
       ui.page = screen::P_HIST; ui.view = screen::V_LIST;
       const char* qn[5] = {"soc", "v", "a", "engine", "solar"};

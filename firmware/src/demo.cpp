@@ -81,7 +81,7 @@ int devices(uint32_t ms, scr::Dev* out, int max) {
     Pack& p = packs[3];
     p.put(0, 8, 5);
     p.put(8, 8, 0);
-    p.put(16, 16, u(vBat - 0.05, .01));
+    p.put(16, 16, u(vBat + a * 0.004 - 0.05, .01));  // the service battery as the SmartShunt has it, less the cable
     p.put(32, 16, s16(13.52, .01));
     p.put(48, 32, 0);
   }

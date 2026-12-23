@@ -98,6 +98,9 @@ struct Device {  // configured by the user
   vble::Decoded dec;        // the latest values
   uint8_t plain[32] = {};   // the latest decrypted payload
   uint8_t plainLen = 0;
+  // an Orion-Tr: how it is connected (scr::TrWay), as chosen on its page and as its voltages show
+  uint8_t works = 0, guess = 0;
+  scr::TrGuess tg;
 };
 
 struct Seen {  // every Victron product in range
@@ -255,6 +258,8 @@ static void saveDevices() {
     if (d.psu) o["p"] = 1;
     if (d.rt) o["t"] = d.rt;
     o["i"] = d.instance;
+    if (d.works) o["w"] = d.works;
+    if (d.guess) o["g"] = d.guess;
   }
   String s;
   serializeJson(doc, s);
@@ -281,6 +286,8 @@ static void loadConfig() {
     d.psu = (o["p"] | 0) == 1;
     d.rt = o["t"] | 0;
     d.instance = o["i"].is<int>() ? o["i"].as<int>() : freeInstance();  // saved by 1.1.0: none yet
+    d.works = (o["w"] | 0) & 3;
+    d.guess = (o["g"] | 0) & 3;
     devices.push_back(d);
     if (devices.size() >= MAX_DEVICES) break;
   }
@@ -1358,6 +1365,11 @@ static void actBackupLook() {
   sdRead();
   if (sdOk && sdInfo.state == 1 && !devices.empty()) sdWrite();  // a new card: a backup on it at once
 }
+static void actTrWay(int i, uint8_t way) {
+  if (demoOn || i < 0 || i >= (int)devices.size()) return;
+  devices[i].works = way & 3;
+  saveDevices();
+}
 static const char* actBackupSave() {
   if (demoOn) return "End the demo first.";
   if (devices.empty()) return "There are no devices to save yet.";
@@ -1666,6 +1678,8 @@ static void serviceScreen() {
     v.rt = d.rt;
     v.age = d.lastOk ? now - d.lastOk : scr::NEVER;
     v.wrongKey = d.wrongKey;
+    v.works = d.works;
+    v.guess = d.guess;
     macs[n] = d.mac;
     if (d.lastOk) {
       v.dec = &d.dec;
@@ -1695,6 +1709,36 @@ static void serviceScreen() {
     ann::watch(annWatch, view, macs, n, now > 25000, o);
     ann::socAlarm(annWatch, view, n, now, now > 25000, o);
     voiceSay(o.ids, o.n, true);  // the alarm's beep even with the voice off
+    // how each Orion-Tr is connected, from its voltages next to the service and the starter battery's
+    {
+      scr::Shunt sh = scr::shunt(view, n);
+      bool hasStart = sh.hasStarter;
+      double start = sh.starterV;
+      if (!hasStart) {  // no aux input: the Orion XS units' input is the starter battery
+        double sum = 0;
+        int k = 0;
+        for (int i = 0; i < n; i++) {
+          double vi;
+          if (view[i].rt == vble::REC_ORION_XS && scr::live(view[i]) && scr::get(view[i], "/Dc/In/V", vi)) sum += vi, k++;
+        }
+        if (k) hasStart = true, start = sum / k;
+      }
+      for (int i = 0; i < n; i++) {
+        double vin, vout, st;
+        if (view[i].rt != vble::REC_DCDC || !scr::live(view[i]) || !scr::get(view[i], "/Dc/In/V", vin)) continue;
+        if (!scr::get(view[i], "/Dc/0/Voltage", vout)) vout = 0;
+        bool charging = scr::get(view[i], "/State", st) && st >= 3 && st <= 7;
+        Device& dv = devices[i];
+        dv.tg.add(vin, vout, charging, sh.hasV, sh.volts, hasStart, start);
+        uint8_t g = dv.tg.way();
+        if (g && g != dv.guess) {  // kept, so it is known again after a restart
+          dv.guess = g;
+          saveDevices();
+          Serial.printf("Orion-Tr %s: %s\n", macText(dv.mac, true).c_str(),
+                        g == scr::TR_LOAD ? "takes from the service battery" : g == scr::TR_CHARGER ? "charges the service battery" : "not on the service battery");
+        }
+      }
+    }
     // the time to go on the overview, calmer: of what the screen shows (the demo's in the demo)
     {
       static scr::TtgCalm calm;
@@ -1813,6 +1857,7 @@ static void serviceScreen() {
   act.updInstall = actUpdInstall;
   act.demo = actDemo;
   act.backupLook = actBackupLook;
+  act.trWay = actTrWay;
   act.backupSave = actBackupSave;
   act.backupRestore = actBackupRestore;
   if (demoOn) screen::service(demoView, demoN, info, act);
