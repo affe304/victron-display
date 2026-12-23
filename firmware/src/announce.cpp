@@ -146,8 +146,46 @@ void socAlarm(Watch& w, const scr::Dev* d, int n, uint32_t now, bool ready, Out&
   o.add(V_PERCENT);
 }
 
+void startAlarm(Watch& w, const scr::Dev* d, int n, uint32_t now, bool ready, Out& o) {
+  if (!w.startLevel) {
+    w.startOn = w.startAcked = false;
+    w.startBelow = 0;
+    return;
+  }
+  scr::Shunt s = scr::shunt(d, n);
+  if (!s.found || !s.hasStarter) return;  // not heard just now, or no starter battery on the aux input: keep the state
+  const double level = w.startLevel / 10.0;
+  if (!w.startOn) {
+    if (s.starterV >= level) {
+      w.startBelow = 0;
+      return;
+    }
+    if (!w.startBelow) w.startBelow = now ? now : 1;
+    if (now - w.startBelow < 60000UL) return;  // a minute under it: not the engine being started
+    w.startOn = true;
+    w.startAcked = false;
+    w.startAt = 0;
+  } else if (s.starterV >= level + 0.2) {
+    w.startOn = w.startAcked = false;
+    w.startBelow = 0;
+    return;
+  }
+  if (w.startAcked || !ready) return;
+  if (w.startAt && now - w.startAt < 5 * 60000UL) return;
+  w.startAt = now ? now : 1;
+  long t = lround(s.starterV * 10);  // "11 point 8 volts"
+  o.add(V_BEEP);
+  o.add(V_ALARM);
+  o.add(V_STARTER_AT);
+  number(o, t / 10);
+  o.add(V_POINT);
+  number(o, t % 10);
+  o.add(V_VOLTS);
+}
+
 void acknowledge(Watch& w) {
   if (w.alarmOn) w.alarmAcked = true;
+  if (w.startOn) w.startAcked = true;
 }
 
 }  // namespace ann

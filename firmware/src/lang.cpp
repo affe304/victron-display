@@ -330,6 +330,8 @@ static const char* const SV[][2] = {
     {"Its Bluetooth is off without shore power, or it is out of reach.", "Dess Bluetooth är av utan landström, eller så är den utom räckhåll."},
     {"Shore charger", "Landströmsladdare"},
     {"Output 2", "Utgång 2"},
+    {"Starter alarm below", "Startlarm under"},
+    {"Starter battery under %s · tap to silence", "Startbatteriet under %s · tryck för att tysta"},
 };
 
 static const char* const FI[][2] = {
@@ -660,6 +662,8 @@ static const char* const FI[][2] = {
     {"Its Bluetooth is off without shore power, or it is out of reach.", "Sen Bluetooth on pois päältä ilman maasähköä, tai se on kantaman ulkopuolella."},
     {"Shore charger", "Maasähkölaturi"},
     {"Output 2", "Lähtö 2"},
+    {"Starter alarm below", "Starttihälytys alle"},
+    {"Starter battery under %s · tap to silence", "Starttiakku alle %s · hiljennä napauttamalla"},
 };
 
 template <size_t N>

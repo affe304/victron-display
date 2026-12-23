@@ -54,6 +54,7 @@ struct Info {
   const char* updErr = "";
   // the low state of charge alarm
   bool socAlarm = false, socAlarmAcked = false;
+  bool startAlarm = false, startAlarmAcked = false;  // the starter battery under its level
   // the history: the clock (0 = not known) and how many records there are
   uint32_t unixNow = 0;
   uint32_t histCount = 0;
@@ -120,6 +121,7 @@ struct Ui {
   uint8_t sleepMin = 5; // the screen goes dark after this many minutes without a touch, 0 = never
   uint8_t idleTenths = 10;  // the battery is idle while its current is within ± this, in 0.1 A
   uint8_t alarmSoc = 20;    // the low state of charge alarm, %; 0 = off
+  uint8_t startTenths = 120;  // the starter battery's alarm, tenths of a volt; 0 = off
   uint8_t histQ = 0;        // the history page: hist::Qty
   uint8_t histRange = 0;    // 0: 24 h, 1: 7 days, 2: 30 days
   bool settingsChanged = false;

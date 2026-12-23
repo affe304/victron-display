@@ -6,7 +6,7 @@ namespace screen {
 
 // the saved settings
 void begin(uint8_t bright, bool flip, bool voice, uint8_t volume, bool night, uint8_t sleepMin,
-           uint8_t idleTenths, uint8_t alarmSoc);
+           uint8_t idleTenths, uint8_t alarmSoc, uint8_t startTenths = 120);
 void message(const char* line, float progress = -1);  // while starting: what it does, and how far (0..1)
 // Call from loop(). Reads the touch screen and redraws twice a second on the pages with live
 // values, once a second on the others (the pulsing "Engine charging" more often). Only what

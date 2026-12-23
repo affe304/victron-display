@@ -155,6 +155,9 @@ int main() {
     add("SmartShunt", 0x02, shunt(12.48, -8.2, 17.6)); v[0] = all.back()->d;
     screen::Info al = in; al.socAlarm = true; page(s, ui, v, al, "test/out/01f-overview-alarm.ppm");
     al.socAlarmAcked = true; page(s, ui, v, al, "test/out/01g-overview-alarm-silenced.ppm");
+    { screen::Info st = in; st.startAlarm = true; page(s, ui, v, st, "test/out/01i-overview-starter-alarm.ppm");
+      scr::lang = scr::LANG_SV; page(s, ui, v, st, "test/out/01j-overview-starter-alarm-sv.ppm");
+      st.startAlarmAcked = true; page(s, ui, v, st, "test/out/01k-overview-starter-silenced-sv.ppm"); scr::lang = scr::LANG_EN; }
     v[0] = keep; ui = screen::Ui(); ui.page = screen::P_HOME;
     page(s, ui, v, in, "test/out/01-overview.ppm");  // back to discharging
   }
@@ -162,7 +165,10 @@ int main() {
   ui.page = screen::P_MENU; ui.view = screen::V_LIST; page(s, ui, v, in, "test/out/02-devices.ppm");
   ui.scroll = 4; page(s, ui, v, in, "test/out/03-devices-more.ppm"); ui.scroll = 0;
   ui.view = screen::V_DEVICE; ui.sel = 5; page(s, ui, v, in, "test/out/04-device.ppm");
-  ui.sel = 0; page(s, ui, v, in, "test/out/04b-device-shunt.ppm"); ui.sel = 5;
+  ui.sel = 0; page(s, ui, v, in, "test/out/04b-device-shunt.ppm");
+  scr::lang = scr::LANG_SV; page(s, ui, v, in, "test/out/04c-device-shunt-sv.ppm");
+  scr::lang = scr::LANG_FI; ui.startTenths = 0; page(s, ui, v, in, "test/out/04d-device-shunt-fi-off.ppm");
+  scr::lang = scr::LANG_EN; ui.startTenths = 120; ui.sel = 5;
   ui.view = screen::V_SETTINGS; page(s, ui, v, in, "test/out/05-settings.ppm");
   ui.view = screen::V_NEAR; page(s, ui, v, in, "test/out/06-add.ppm");
   ui.view = screen::V_KEY; ui.mac = 0xC03B98112233ULL; snprintf(ui.who, sizeof(ui.who), "SuperPack NG HQ2345"); snprintf(ui.key, sizeof(ui.key), "0a1b2c3d4e5f60718293");
@@ -277,7 +283,10 @@ int main() {
       ui.page = screen::P_SOLAR; page(s, ui, v, h, "test/out/50-solar-removed.ppm");
       // shore power: with the engine's chargers and the sun (three small cards), with the engine only,
       // and without shore power (its Bluetooth off)
+      // the figures fit together: 22,9 A from the sun and 24,6 A from the shore, 41,5 A into the battery:
+      // the boat uses the 6,0 A left over
       std::vector<scr::Dev> va = vs;
+      va[0] = add("SmartShunt", 0x02, shunt(14.21, 41.5, 78));
       va.push_back(add("Blue Smart IP22 12/30", vble::REC_AC_CHARGER, acc(4, 14.38, 24.6, 2.9, 14.31)));
       ui = screen::Ui(); scr::lang = scr::LANG_EN; ui.page = screen::P_HOME; page(s, ui, va, h, "test/out/53-overview-shore-3.ppm");
       scr::lang = scr::LANG_SV; page(s, ui, va, h, "test/out/53b-overview-shore-3-sv.ppm");

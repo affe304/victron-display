@@ -72,7 +72,7 @@ enum Act : uint8_t {
   A_TAB, A_SAY, A_SETTINGS, A_WIFI, A_N2K, A_LANG, A_DIM, A_BRIGHT, A_FLIP, A_THEME, A_VOICE, A_VOL_DN, A_VOL_UP,
   A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_ALARM_DN, A_ALARM_UP, A_HIST_Q, A_HIST_RANGE, A_SOLAR_GRAPH, A_DEMO, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
   A_KBDEL, A_KBSHIFT, A_KBSYM, A_KBOK, A_UPD_CHECK, A_UPD_INSTALL, A_BACK, A_ADD, A_DEV, A_NEAR, A_KEYCH, A_KEYDEL, A_KEYOK, A_DELETE, A_UP, A_DOWN,
-  A_BACKUP_OPEN, A_BK_SAVE, A_BK_RESTORE, A_GROUP, A_CHARGES
+  A_BACKUP_OPEN, A_BK_SAVE, A_BK_RESTORE, A_GROUP, A_CHARGES, A_START_DN, A_START_UP
 };
 struct Btn { int16_t x, y, w, h; Act act; int16_t arg; bool round; };  // round: a card of its own, as wide
 Btn btns[56];
@@ -447,7 +447,9 @@ void sourceCard(lgfx::LovyanGFX& g, int y, int h, const Mask& ic, const char* la
 
 void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info& in, uint32_t ms) {
   char t[96], u[64], v[64], l1[96], l2[96];
-  const bool banner = in.socAlarm && !in.socAlarmAcked;  // the alarm's strip covers the bottom of the cards
+  // an alarm's strip covers the bottom of the cards: the state of charge's first, then the starter battery's
+  const bool socBanner = in.socAlarm && !in.socAlarmAcked, startBanner = in.startAlarm && !in.startAlarmAcked;
+  const bool banner = socBanner || startBanner;
   scr::Shunt sh = scr::shunt(d, n);
   scr::Motor m = scr::motor(d, n);
   scr::Solar so = scr::solar(d, n);
@@ -596,7 +598,7 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
            textdatum_t::baseline_left, bw);
     }
     // under it: the alarm, a note from the SmartShunt, or the time to go while discharging
-    if (in.socAlarm && !banner) {
+    if (in.socAlarm && !socBanner) {
       snprintf(t, sizeof(t), tr("Alarm: under %u %%"), (unsigned)ui.alarmSoc);
       wrap(g, &fT, bx, 136, t, BAD, bw, 15);
     } else if (*sh.note) {
@@ -626,9 +628,10 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
     }
     if (sh.hasStarter) {
       g.drawFastHLine(bx, 217, bw, FILL_LINE);
-      text(g, &fT, bx, 234, tr("Starter"), INK, textdatum_t::baseline_left, bw - 50);
+      const uint32_t sc = in.startAlarm ? BAD : INK;  // under its alarm's level
+      text(g, &fT, bx, 234, tr("Starter"), sc, textdatum_t::baseline_left, bw - 50);
       scr::fmt(u, sizeof(u), true, sh.starterV, 2, "");
-      const Piece p[] = {{u, INK}, {"V", FILL_UNIT}};
+      const Piece p[] = {{u, sc}, {"V", in.startAlarm ? BAD : FILL_UNIT}};
       pieces(g, &fT, br, 234, p, 2, 2);
     }
   }
@@ -674,7 +677,12 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
   // the low state of charge alarm, until a tap silences it
   if (banner) {
     g.fillSmoothRoundRect(10, CH - 44, W - 20, 38, 6, BAD);
-    snprintf(t, sizeof(t), tr("Battery under %u %% · tap to silence"), (unsigned)ui.alarmSoc);
+    if (socBanner) {
+      snprintf(t, sizeof(t), tr("Battery under %u %% · tap to silence"), (unsigned)ui.alarmSoc);
+    } else {
+      scr::fmt(u, sizeof(u), true, ui.startTenths / 10.0, 1, "V");
+      snprintf(t, sizeof(t), tr("Starter battery under %s · tap to silence"), u);
+    }
     text(g, &fSM, W / 2, CH - 24, t, 0xFFFFFFU, textdatum_t::middle_center, W - 44);
     reg(10, CH - 44, W - 20, 38, A_SAY);
   }
@@ -1209,19 +1217,29 @@ void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info
   } else if (x.rt == vble::REC_ORION_XS || x.rt == vble::REC_AC_CHARGER) {
     chargesRow(g, x, y);
   } else if (x.rt == vble::REC_BATTERY_MONITOR) {
-    // the overview says the battery is idle while the current, either way, is below this; and a
-    // beep and the voice under this state of charge
-    const int bw = (W - 20 - gap) / 2;
-    for (int j = 0; j < 2; j++) {
+    // the overview says the battery is idle while the current, either way, is below this; a beep and
+    // the voice under this state of charge; and, when the aux input measures the starter battery,
+    // under this voltage
+    double sv;
+    const bool start = scr::get(x, "/Dc/1/Voltage", sv);
+    const int nc = start ? 3 : 2, bw = (W - 20 - (nc - 1) * gap) / nc;
+    for (int j = 0; j < nc; j++) {
       int bx = 10 + j * (bw + gap);
       card(g, bx, y, bw, 54, CARD);
       if (j == 0) scr::fmt(t, sizeof(t), true, ui.idleTenths / 10.0, 1, "A");
-      else if (ui.alarmSoc) snprintf(t, sizeof(t), "%u %%", (unsigned)ui.alarmSoc);
+      else if (j == 1 && ui.alarmSoc) snprintf(t, sizeof(t), "%u %%", (unsigned)ui.alarmSoc);
+      else if (j == 2 && ui.startTenths) scr::fmt(t, sizeof(t), true, ui.startTenths / 10.0, 1, "V");
       else snprintf(t, sizeof(t), "%s", tr("Off"));
-      const int sw = 32 + 58 + 32;
-      text(g, &fT, bx + 10, y + 27, tr(j == 0 ? "Idle below" : "Alarm below"), DIM, textdatum_t::middle_left,
-           bw - sw - 24);
-      stepper(g, bx + bw - 8 - sw, y + 11, t, j == 0 ? A_IDLE_DN : A_ALARM_DN, j == 0 ? A_IDLE_UP : A_ALARM_UP, 58);
+      const char* lbl = tr(j == 0 ? "Idle below" : j == 1 ? "Alarm below" : "Starter alarm below");
+      const Act dn = j == 0 ? A_IDLE_DN : j == 1 ? A_ALARM_DN : A_START_DN, up = j == 0 ? A_IDLE_UP : j == 1 ? A_ALARM_UP : A_START_UP;
+      if (nc == 2) {  // side by side: the name, then − value +
+        const int sw = 32 + 58 + 32;
+        text(g, &fT, bx + 10, y + 27, lbl, DIM, textdatum_t::middle_left, bw - sw - 24);
+        stepper(g, bx + bw - 8 - sw, y + 11, t, dn, up, 58);
+      } else {  // three: the name over − value +
+        text(g, &fT, bx + 10, y + 14, lbl, DIM, textdatum_t::middle_left, bw - 20);
+        stepper(g, bx + 6, y + 23, t, dn, up, bw - 12 - 56, 28);
+      }
     }
   } else if (*s.line && (s.level != scr::L_OK || k <= 1)) {  // a message; the values are in the cells
     wrap(g, &fS, 14, y + 18, s.line, s.level >= scr::L_WARN ? levelColor(s.level) : DIM, W - 28, 20);
@@ -1823,7 +1841,8 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
   static const uint8_t LIGHT[] = {5, 10, 20, 35, 50, 70, 100}, VOL[] = {10, 20, 35, 50, 70, 85, 100},
                        SLEEP[] = {1, 2, 5, 10, 30, 0},  // minutes; 0 = never, after 30
                        IDLE[] = {2, 5, 10, 20, 30, 50, 100},  // 0.1 A
-                       ALARM[] = {0, 10, 15, 20, 25, 30, 40, 50};  // %, 0 = off
+                       ALARM[] = {0, 10, 15, 20, 25, 30, 40, 50},  // %, 0 = off
+                       START[] = {0, 110, 112, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 128};  // 0.1 V
   bool keepMsg = false;
   switch (b->act) {
     case A_TAB:  // Menu always opens on the whole device list
@@ -1969,6 +1988,8 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
       break;
     case A_ALARM_DN: ui.alarmSoc = stepTo(ui.alarmSoc, -1, ALARM, 8); ui.settingsChanged = true; break;
     case A_ALARM_UP: ui.alarmSoc = stepTo(ui.alarmSoc, 1, ALARM, 8); ui.settingsChanged = true; break;
+    case A_START_DN: ui.startTenths = stepTo(ui.startTenths, -1, START, sizeof(START)); ui.settingsChanged = true; break;
+    case A_START_UP: ui.startTenths = stepTo(ui.startTenths, 1, START, sizeof(START)); ui.settingsChanged = true; break;
     case A_IDLE_DN: ui.idleTenths = stepTo(ui.idleTenths, -1, IDLE, 7); ui.settingsChanged = true; break;
     case A_IDLE_UP: ui.idleTenths = stepTo(ui.idleTenths, 1, IDLE, 7); ui.settingsChanged = true; break;
     case A_SLEEP_DN:

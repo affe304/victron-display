@@ -296,7 +296,7 @@ static void loadConfig() {
 // changed by moving the card. The card is read with SDMMC in 1-bit mode, on the pins Freenove gives
 // for the FNK0104 boards' card slot.
 static constexpr int SD_CLK = 38, SD_CMD = 40, SD_D0 = 39;
-static const char* const BK_U8[] = {"lang", "bright", "volume", "sleep", "idle", "alarmsoc", "wifimode",
+static const char* const BK_U8[] = {"lang", "bright", "volume", "sleep", "idle", "alarmsoc", "startalarm", "wifimode",
                                     "n2ktx", "n2krx", "n2ktim", "n2kaddr"};
 static const char* const BK_BOOL[] = {"flip", "night", "voice", "n2k", "n2klom"};
 static const char* const BK_STR[] = {"ssid", "pass", "cerbo"};
@@ -1406,6 +1406,7 @@ static void historyBegin() {
 
 static ann::Watch annWatch;  // what the voice has said, and the low state of charge alarm
 static uint8_t alarmSoc = 20;
+static uint8_t alarmStart = 120;  // the starter battery's alarm, tenths of a volt; 0 = off
 
 static void actSay() {
   ann::acknowledge(annWatch);  // a tap on the overview also silences the alarm
@@ -1529,7 +1530,8 @@ void setup() {
   if (scr::lang >= scr::LANG_COUNT) scr::lang = scr::LANG_EN;
   screen::begin(prefs.getUChar("bright", 70), prefs.getBool("flip", false), prefs.getBool("voice", true),
                 prefs.getUChar("volume", 70), prefs.getBool("night", false), prefs.getUChar("sleep", 5),
-                prefs.getUChar("idle", 10), alarmSoc = prefs.getUChar("alarmsoc", 20));
+                prefs.getUChar("idle", 10), alarmSoc = prefs.getUChar("alarmsoc", 20),
+                alarmStart = prefs.getUChar("startalarm", 120));
   screen::message(scr::tr("Starting"), 0.15f);
   historyBegin();
   TRACE("screen ok\n");
@@ -1703,6 +1705,8 @@ static void serviceScreen() {
     annWatch.alarmLevel = alarmSoc;
     ann::watch(annWatch, view, macs, n, now > 25000, o);
     ann::socAlarm(annWatch, view, n, now, now > 25000, o);
+    annWatch.startLevel = alarmStart;
+    ann::startAlarm(annWatch, view, n, now, now > 25000, o);
     voiceSay(o.ids, o.n, true);  // the alarm's beep even with the voice off
     // the time to go on the overview, calmer: of what the screen shows (the demo's in the demo)
     {
@@ -1796,6 +1800,8 @@ static void serviceScreen() {
   info.histCount = hist::count();
   info.socAlarm = annWatch.alarmOn;
   info.socAlarmAcked = annWatch.alarmAcked;
+  info.startAlarm = annWatch.startOn;
+  info.startAlarmAcked = annWatch.startAcked;
   info.demo = demoOn;
   info.ttgCalmOk = ttgCalmOk, info.ttgCalm = ttgCalm;
   info.sd = sdInfo.state;
@@ -1838,8 +1844,10 @@ static void serviceScreen() {
     prefs.putUChar("sleep", u.sleepMin);
     prefs.putUChar("idle", u.idleTenths);
     prefs.putUChar("alarmsoc", u.alarmSoc);
+    prefs.putUChar("startalarm", u.startTenths);
     backupDirtyAt = millis() | 1;
     alarmSoc = u.alarmSoc;
+    alarmStart = u.startTenths;
     voiceVolume(u.voice, u.volume);
   }
 }

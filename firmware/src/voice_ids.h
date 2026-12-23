@@ -34,7 +34,10 @@
   X(V_PRECHARGE, "pre-charge error.")                                 \
   X(V_EXT_DISCONNECT, "external disconnect signal.")                  \
   X(V_SEE_APP, "check Victron Connect.")                              \
-  X(V_CHARGER_FAULT, "has a fault. Check Victron Connect.")
+  X(V_CHARGER_FAULT, "has a fault. Check Victron Connect.")         \
+  X(V_STARTER_AT, "Starter battery at")                              \
+  X(V_POINT, "point")                                                \
+  X(V_VOLTS, "volts.")
 
 #define VOICE_ENUM(id, text) id,
 enum VoiceId : uint8_t { V_NUM_LAST = 100, VOICE_PHRASES(VOICE_ENUM) V_COUNT };

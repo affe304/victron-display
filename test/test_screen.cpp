@@ -31,6 +31,10 @@ static Pack shunt(double soc) {
   Pack p; p.put(0, 16, 0xFFFF); p.put(16, 16, s16(13.2, .01)); p.put(64, 2, 3); p.put(66, 22, (uint32_t)(-5000) & 0x3FFFFF);
   p.put(88, 20, 100); p.put(108, 10, (uint32_t)lround(soc * 10)); return p;
 }
+static Pack shuntStart(double soc, double starter) {  // the aux input on the starter battery
+  Pack p; p.put(0, 16, 0xFFFF); p.put(16, 16, s16(13.2, .01)); p.put(48, 16, s16(starter, .01)); p.put(64, 2, 0);
+  p.put(66, 22, (uint32_t)(-5000) & 0x3FFFFF); p.put(88, 20, 100); p.put(108, 10, (uint32_t)lround(soc * 10)); return p;
+}
 static Pack xs(int st, int err, double io, uint32_t off) {
   Pack p; p.put(0, 8, st); p.put(8, 8, err); p.put(16, 16, s16(14.1, .01)); p.put(32, 16, s16(io, .1)); p.put(48, 16, 1390);
   p.put(64, 16, 230); p.put(80, 32, off); return p;
@@ -247,6 +251,42 @@ int main() {
     run(2000 + 15 * 60000); CHECK(w.alarmOn && o.n > 0 && o.ids[0] == V_BEEP);  // a new alarm
     w.alarmLevel = 0;
     run(2000 + 16 * 60000); CHECK(!w.alarmOn && !has(o, V_BEEP));  // switched off
+  }
+
+  // the starter battery's alarm: a minute under the level, not the engine being cranked
+  {
+    ann::Watch w;
+    w.startLevel = 120;
+    ann::Out o;
+    scr::Dev lo[1] = {mk("S", 0x02, shuntStart(80, 11.82))};
+    ann::startAlarm(w, lo, 1, 10000, true, o);
+    CHECK(!w.startOn && o.n == 0);
+    ann::startAlarm(w, lo, 1, 40000, true, o);  // 30 s: a start of the engine could do that
+    CHECK(!w.startOn && o.n == 0);
+    scr::Dev ok1[1] = {mk("S", 0x02, shuntStart(80, 12.55))};
+    ann::startAlarm(w, ok1, 1, 45000, true, o);  // back up: counted again from the start
+    ann::startAlarm(w, lo, 1, 50000, true, o);
+    ann::startAlarm(w, lo, 1, 100000, true, o);
+    CHECK(!w.startOn);
+    ann::startAlarm(w, lo, 1, 111000, true, o);  // over a minute under 12,0 V
+    CHECK(w.startOn && o.n == 7 && o.ids[0] == V_BEEP && o.ids[2] == V_STARTER_AT && o.ids[3] == 11 &&
+          o.ids[4] == V_POINT && o.ids[5] == 8 && o.ids[6] == V_VOLTS);
+    ann::Out o2;
+    ann::startAlarm(w, lo, 1, 150000, true, o2);  // not again within 5 minutes
+    CHECK(o2.n == 0);
+    ann::acknowledge(w);
+    ann::startAlarm(w, lo, 1, 500000, true, o2);  // silenced
+    CHECK(w.startOn && w.startAcked && o2.n == 0);
+    scr::Dev mid[1] = {mk("S", 0x02, shuntStart(80, 12.12))};
+    ann::startAlarm(w, mid, 1, 510000, true, o2);  // 0,2 V over the level to end it
+    CHECK(w.startOn);
+    ann::startAlarm(w, ok1, 1, 520000, true, o2);
+    CHECK(!w.startOn && !w.startAcked);
+    scr::Dev none[1] = {mk("S", 0x02, shunt(80))};  // no starter battery on the aux input: no alarm
+    ann::Watch w2;
+    w2.startLevel = 120;
+    for (uint32_t t = 0; t < 200000; t += 10000) ann::startAlarm(w2, none, 1, t, true, o2);
+    CHECK(!w2.startOn);
   }
 
   printf("%d passed, %d failed\n", ok, bad);

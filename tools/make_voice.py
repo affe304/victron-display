@@ -41,15 +41,23 @@ def clip(text):
     peak = np.max(np.abs(s)) or 1
     return mulaw(s / peak * 0.9)
 
+# Phrases are only ever added at the end of voice_ids.h, so the clips already in voice_clips.h keep
+# their numbers: those are kept as they are, and only the new ones are recorded (ALL=1: every clip).
+old = {}
+path = os.path.join(SRC, "voice_clips.h")
+if os.path.exists(path) and not os.environ.get("ALL"):
+    for m in re.finditer(r"static const uint8_t VC(\d+)\[\] = \{([^}]*)\};", open(path).read()):
+        old[int(m.group(1))] = np.array([int(v) for v in m.group(2).split(",")], dtype=np.uint8)
+
 out = ["// Made by tools/make_voice.py (Kokoro, voice %s). 16 kHz, 8-bit mu-law. Do not edit." % VOICE,
        "#pragma once", "#include <stdint.h>", "#include \"voice_ids.h\"", ""]
 total = 0
 for i, t in enumerate(texts):
-    c = clip(t)
+    c = old[i] if i in old else clip(t)
     total += len(c)
     rows = ",".join(str(int(b)) for b in c)
     out.append(f"static const uint8_t VC{i}[] = {{{rows}}};")
-    print(f"{i:3} {len(c) / RATE:4.2f} s  {t}", file=sys.stderr)
+    if i not in old: print(f"{i:3} {len(c) / RATE:4.2f} s  {t}  (new)", file=sys.stderr)
 out.append("struct VoiceClip { const uint8_t* data; uint32_t len; };")
 out.append("static const VoiceClip VOICE_CLIPS[V_COUNT] = {" + ",".join(f"{{VC{i},sizeof(VC{i})}}" for i in range(len(texts))) + "};")
 assert len(texts) == 101 + len(phrases)

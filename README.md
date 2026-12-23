@@ -71,6 +71,11 @@ Se "Det här är inte kontrollerat" längst ner.
   Översikt och tänds om den var släckt. Larmet upprepas var 5:e minut tills någon trycker på listan (eller på
   batterisiffran). Det upphör när laddnivån är 3 % över nivån. Pipet hörs även när rösten är avstängd.
   Via USB-porten ger `b` ett pip, för att prova högtalaren.
+- **Larm för startbatteriet** (1.4.0): när SmartShuntens aux-ingång mäter startbatteriet. Under nivån på
+  SmartShuntens sida (**Startlarm under**: av, 11,0–12,8 V, 12,0 V som standard) i mer än en minut (inte när motorn
+  startas) piper skärmen och säger "Alarm. Starter battery at 11 point 8 volts", visar en röd list "Startbatteriet
+  under 12,0 V · tryck för att tysta" och startbatteriets värde i rött. Igen var 5:e minut tills någon trycker. Det
+  slutar 0,2 V över nivån. Ingår i säkerhetskopian.
 - **Skärmsläckare** ("Skärm av"): efter 1, 2, 5 (standard), 10 eller 30 minuter utan tryck släcks skärmen, eller aldrig.
   Första trycket tänder den bara (trycker inte på något) och visar Översikt. Den tänds också av sig själv vid ett nytt
   larm eller fel, låg laddnivå, eller när motorn börjar ladda.
