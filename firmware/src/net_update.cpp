@@ -107,6 +107,13 @@ static bool fetchVersion(String& v, String& err) {
   return good;
 }
 
+static void (*progressCb)(uint8_t, int, int, const char*) = nullptr;
+static String installing;  // the version being downloaded
+void onProgress(void (*cb)(uint8_t step, int done, int total, const char* version)) { progressCb = cb; }
+static void progress(uint8_t step, int done = 0, int total = 0) {
+  if (progressCb) progressCb(step, done, total, installing.c_str());
+}
+
 static bool download(String& err) {
   NetworkClientSecure tls;
   HTTPClient http;
@@ -137,6 +144,7 @@ static bool download(String& err) {
     if (Update.write(buf, n) != n) break;
     done += n;
     lastData = millis();
+    progress(2, done, total);
   }
   http.end();
   if (done != total || !Update.end(true)) {
@@ -151,6 +159,7 @@ static bool download(String& err) {
 void atStart(uint32_t waitMs) {
   uint8_t mode = readMode();
   uint32_t t0 = millis();
+  progress(0);
   while (WiFi.status() != WL_CONNECTED && millis() - t0 < waitMs) delay(100);
   if (WiFi.status() != WL_CONNECTED) {
     if (mode != MODE_NORMAL) error = "The display could not connect to the WiFi network.";
@@ -158,6 +167,7 @@ void atStart(uint32_t waitMs) {
   }
   Serial.printf("GitHub: looking for a newer version (free memory %u kB)\n", (unsigned)(ESP.getMaxAllocHeap() / 1024));
   String v, err;
+  progress(1);
   bool ok = fetchVersion(v, err);
   {
     std::lock_guard<std::mutex> g(lock);
@@ -179,9 +189,12 @@ void atStart(uint32_t waitMs) {
     return;
   }
   Serial.printf("GitHub: installing %s\n", v.c_str());
+  installing = v;
+  progress(2, 0, 1);
   if (download(err)) {
     Serial.println("GitHub: installed, restarting");
-    delay(300);
+    progress(3);
+    delay(900);  // the screen says so
     ESP.restart();
   }
   error = err;

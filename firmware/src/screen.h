@@ -18,6 +18,12 @@ bool settingsChanged(Ui& out);
 void redraw();  // soon, e.g. after a device was added from the web page
 void wake();    // light the screen again, e.g. for a new alarm
 void showWifi(); // open the WiFi menu, e.g. after the restart that checked for an update
+// While an update is looked for or installed (setup() waits for it): its own screen, which moves
+// all the time from a task of its own, also while GitHub is slow to answer, so it never looks
+// stuck. updateStep() from anywhere: what it does now, and how far (0..1, below 0 not known).
+void updateBegin(bool install);
+void updateStep(const char* line, float progress);
+void updateEnd();  // the task stops; the next service() draws the pages again
 // How long drawing and sending pictures takes, for the serial console: one line; reset: start
 // the maxima over
 void stats(char* out, size_t n, bool reset);

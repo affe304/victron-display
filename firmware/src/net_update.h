@@ -34,5 +34,8 @@ void service(bool sta);
 void checkNow();             // restarts the bridge to ask GitHub (before Bluetooth starts)
 bool install();              // restarts to install; false if no newer version is known
 void json(JsonObject o);     // for /api/status
+// Told what atStart() does, for the screen: step 0 waits for the WiFi, 1 asks GitHub, 2 downloads
+// (done of total bytes, version), 3 installed (it restarts now)
+void onProgress(void (*cb)(uint8_t step, int done, int total, const char* version));
 
 }  // namespace netupd

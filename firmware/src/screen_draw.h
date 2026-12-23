@@ -119,6 +119,13 @@ void draw(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in, 
 bool pulsing();
 void drawPulse(lgfx::LovyanGFX& g, uint32_t ms, int& x, int& y, int& w, int& h);
 void splash(lgfx::LovyanGFX& g, const char* line, bool night);
+// The update's own screen: a turning ring of dots, the title, a bar, the step it is on and a note.
+// progress 0..1, or below 0 while not known (the bar then has a piece going back and forth).
+// updateAnim() draws only the moving parts again, for time ms, and gives where they are
+// (x, y, w, h each), so only they need sending.
+void updateScreen(lgfx::LovyanGFX& g, bool night, const char* title, const char* line, const char* note,
+                  float progress, uint32_t ms);
+void updateAnim(lgfx::LovyanGFX& g, float progress, uint32_t ms, int rects[2][4]);
 // A touch at x, y on what was drawn last. Changes ui and calls the actions. True: redraw.
 bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const Actions& a);
 // The button or row at x, y on the page last drawn (the last drawn lies on top): false if none

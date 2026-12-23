@@ -109,6 +109,10 @@ Kortets USB-port är också en seriell port (115200). Där skrivs start och kras
 `b` (ett pip), `t` (tider: hur länge skärmen ritar och skickar bilden, och längsta tiden för varje del av
 programmets slinga; `T` nollställer dem också).
 
+Under en uppdatering har skärmen en egen sida som rör sig hela tiden: en ring av prickar som snurrar, en
+stapel och vad den gör (ansluter till WiFi, frågar GitHub, hämtar med procent, installerad). Den ritas av en egen
+uppgift, så den står inte still medan GitHub är långsam att svara.
+
 Ett tryck syns direkt: knappen blir mörkare (ljusare i nattläget), en rad eller flik får en ljus skugga, så
 länge fingret ligger kvar. Knappen gör sin sak när fingret lyfts. Drar man av fingret från knappen händer
 inget.

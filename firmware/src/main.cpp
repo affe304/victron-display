@@ -1280,6 +1280,22 @@ static const char* actUpdInstall() {
 // "off" first thing; the line is then held low and it stays dark.
 constexpr uint8_t RGB_LED_PIN = 42;
 
+// What the update does, on its screen
+static void updProgress(uint8_t step, int done, int total, const char* version) {
+  char t[96];
+  switch (step) {
+    case 0: screen::updateStep(scr::tr("Connecting to the WiFi …"), -1); break;
+    case 1: screen::updateStep(scr::tr("Asking GitHub …"), -1); break;
+    case 2: {
+      int pct = total > 0 ? (int)(done * 100LL / total) : 0;
+      snprintf(t, sizeof(t), scr::tr("Downloading %s · %d %%"), version, pct);
+      screen::updateStep(t, total > 0 ? (float)done / total : -1);
+      break;
+    }
+    default: screen::updateStep(scr::tr("Installed. Restarting …"), 1); break;
+  }
+}
+
 void setup() {
   rgbLedWrite(RGB_LED_PIN, 0, 0, 0);
   Serial.begin(115200);
@@ -1326,7 +1342,8 @@ void setup() {
   if (upd && wifiSsid.length()) {
     updateBoot = true;
     wifiUntil = (millis() + WIFI_TEMP_MS) | 1;
-    screen::message(scr::tr(upd == 2 ? "Installing update. Do not switch off." : "Checking for update …"));
+    screen::updateBegin(upd == 2);  // its own screen, moving all the time
+    netupd::onProgress(updProgress);
   }
   if (wifiWanted(millis())) {
     wifiStart();
@@ -1340,6 +1357,8 @@ void setup() {
   } else if (upd) {
     netupd::atStart(0);  // no home network to use: clears the request and says why
   }
+  screen::updateEnd();
+  netupd::onProgress(nullptr);
   if (upd) screen::showWifi();  // the answer, or why it failed (an install that worked restarted)
   NimBLEDevice::init("");
   TRACE("ble init\n");

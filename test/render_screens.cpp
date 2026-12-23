@@ -251,6 +251,34 @@ int main() {
       ui.page = screen::P_SOLAR; page(s, ui, v, h, "test/out/50-solar-removed.ppm");
       scr::lang = scr::LANG_EN;
     }
+    // the update's screen, frame by frame (made into a GIF afterwards): the WiFi, GitHub, the
+    // download, done
+    {
+      LGFX_Sprite f(&s);
+      f.setColorDepth(16); f.createSprite(screen::W, screen::H);
+      char file[64], line[96];
+      int k = 0;
+      for (int lg = 0; lg < 2; lg++) {
+        scr::lang = lg ? scr::LANG_SV : scr::LANG_EN;
+        for (uint32_t ms = 0; ms < 5600; ms += 40, k++) {
+          float p = -1;
+          if (ms < 900) snprintf(line, sizeof(line), "%s", scr::tr("Connecting to the WiFi …"));
+          else if (ms < 1800) snprintf(line, sizeof(line), "%s", scr::tr("Asking GitHub …"));
+          else if (ms < 4800) {
+            p = (ms - 1800) / 3000.0f;
+            snprintf(line, sizeof(line), scr::tr("Downloading %s · %d %%"), "1.0.14", (int)(p * 100));
+          } else p = 1, snprintf(line, sizeof(line), "%s", scr::tr("Installed. Restarting …"));
+          screen::updateScreen(f, lg == 1, scr::tr("Installing update"), line, scr::tr("Do not switch off."), p, ms);
+          if (lg == 0 || ms % 400 == 0) {
+            snprintf(file, sizeof(file), "/tmp/upd/%04d.ppm", k);
+            save(f, file);
+          }
+        }
+      }
+      scr::lang = scr::LANG_EN;
+      screen::updateScreen(f, false, scr::tr("Installing update"), "Downloading 1.0.14 · 42 %", scr::tr("Do not switch off."), 0.42f, 700);
+      save(f, "test/out/90-update.ppm");
+    }
     // a finger on a button, a tab, a row: how it looks while pressed (day and night)
     {
       screen::Info pi = in; pi.socAlarm = false;

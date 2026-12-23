@@ -1028,6 +1028,69 @@ void splash(lgfx::LovyanGFX& g, const char* line, bool night) {
   text(g, &fM, W / 2, H / 2 + 26, line, DIM, textdatum_t::middle_center);
 }
 
+// ------------------------------------------------------------ update ----
+
+namespace {
+constexpr int UPD_CX = W / 2, UPD_CY = 92, UPD_R = 28;               // the ring of dots
+constexpr int UPD_BX = 80, UPD_BY = 196, UPD_BW = W - 160, UPD_BH = 10;  // the bar
+
+void updRing(lgfx::LovyanGFX& g, uint32_t ms) {
+  g.fillRect(UPD_CX - UPD_R - 8, UPD_CY - UPD_R - 8, 2 * UPD_R + 16, 2 * UPD_R + 16, BG);
+  constexpr int N = 12;
+  const int head = (int)(ms / 90 % N);  // once round in about a second
+  for (int i = 0; i < N; i++) {
+    int behind = (head - i + N) % N;      // 0: the head, then fading behind it
+    float k = behind < 7 ? 1.0f - behind / 7.0f : 0.0f;
+    float a = i * 6.2831853f / N - 1.5707963f;
+    int x = UPD_CX + (int)lroundf(UPD_R * cosf(a)), y = UPD_CY + (int)lroundf(UPD_R * sinf(a));
+    g.fillSmoothCircle(x, y, behind == 0 ? 5 : 4, mix(LINE, ACC, k));
+  }
+}
+
+void updBar(lgfx::LovyanGFX& g, float p, uint32_t ms) {
+  g.fillRect(UPD_BX - 4, UPD_BY - 4, UPD_BW + 8, UPD_BH + 8, BG);
+  g.fillSmoothRoundRect(UPD_BX, UPD_BY, UPD_BW, UPD_BH, UPD_BH / 2, LINE);
+  if (p < 0) {  // not known yet: a piece going back and forth
+    const int seg = UPD_BW / 4;
+    float t = (ms % 1600) / 1600.0f, e = 0.5f - 0.5f * cosf(t * 6.2831853f);
+    g.fillSmoothRoundRect(UPD_BX + (int)lroundf(e * (UPD_BW - seg)), UPD_BY, seg, UPD_BH, UPD_BH / 2, ACC);
+    return;
+  }
+  int w = (int)lroundf(UPD_BW * (p > 1 ? 1 : p));
+  if (w < UPD_BH) w = UPD_BH;
+  g.fillSmoothRoundRect(UPD_BX, UPD_BY, w, UPD_BH, UPD_BH / 2, ACC);
+  // a light gleam running over the filled part, so it moves while a slow piece comes in
+  if (w > 3 * UPD_BH) {
+    int gx = UPD_BX + (int)((ms / 4) % (uint32_t)(w + 40)) - 20;
+    for (int dx = -14; dx <= 14; dx++) {
+      int x = gx + dx;
+      if (x < UPD_BX + UPD_BH / 2 || x >= UPD_BX + w - UPD_BH / 2) continue;
+      float k = 0.35f * (1 - fabsf(dx) / 14.0f);
+      g.drawFastVLine(x, UPD_BY + 1, UPD_BH - 2, mix(ACC, BG, k));
+    }
+  }
+}
+}  // namespace
+
+void updateScreen(lgfx::LovyanGFX& g, bool night, const char* title, const char* line, const char* note,
+                  float progress, uint32_t ms) {
+  th = night ? &NIGHT : &DAY;
+  g.fillScreen(BG);
+  updRing(g, ms);
+  text(g, &fL, W / 2, 160, title, INK, textdatum_t::middle_center, W - 40);
+  updBar(g, progress, ms);
+  text(g, &fM, W / 2, 232, line, DIM, textdatum_t::middle_center, W - 40);
+  if (note && *note) text(g, &fS, W / 2, 276, note, WARN, textdatum_t::middle_center, W - 40);
+}
+
+void updateAnim(lgfx::LovyanGFX& g, float progress, uint32_t ms, int rects[2][4]) {
+  updRing(g, ms);
+  updBar(g, progress, ms);
+  const int ring[4] = {UPD_CX - UPD_R - 8, UPD_CY - UPD_R - 8, 2 * UPD_R + 16, 2 * UPD_R + 16};
+  const int bar[4] = {UPD_BX - 4, UPD_BY - 4, UPD_BW + 8, UPD_BH + 8};
+  for (int k = 0; k < 4; k++) rects[0][k] = ring[k], rects[1][k] = bar[k];
+}
+
 bool hit(int x, int y, int& rx, int& ry, int& rw, int& rh) {
   for (int i = nb - 1; i >= 0; i--)
     if (x >= btns[i].x && x < btns[i].x + btns[i].w && y >= btns[i].y && y < btns[i].y + btns[i].h) {

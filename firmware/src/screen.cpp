@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include "frame_diff.h"
+#include <mutex>
 
 namespace screen {
 namespace {
@@ -286,6 +287,95 @@ bool settingsChanged(Ui& out) {
 }
 
 void redraw() { dirty = true; }
+
+// ------------------------------------------------------------ update ----
+
+namespace {
+struct Upd {
+  std::mutex m;
+  char line[96] = "";
+  float progress = -1;
+  uint32_t gen = 0;  // a new line
+  bool install = false;
+  volatile bool run = false, stopped = true;
+} upd;
+
+void updTask(void*) {
+  uint32_t drawn = UINT32_MAX;
+  while (upd.run) {
+    char line[96];
+    float p;
+    uint32_t gen;
+    {
+      std::lock_guard<std::mutex> g(upd.m);
+      memcpy(line, upd.line, sizeof(line));
+      p = upd.progress, gen = upd.gen;
+    }
+    uint32_t now = millis();
+    const char* title = scr::tr(upd.install ? "Installing update" : "Checking for update");
+    const char* note = upd.install ? scr::tr("Do not switch off.") : "";
+    if (!useFrame) {  // no PSRAM: straight on the panel
+      lcd.startWrite();
+      if (gen != drawn) updateScreen(lcd, ui.night, title, line, note, p, now), drawn = gen;
+      else {
+        int r[2][4];
+        updateAnim(lcd, p, now, r);
+      }
+      lcd.endWrite();
+    } else if (gen != drawn) {
+      updateScreen(frame, ui.night, title, line, note, p, now);
+      send();
+      drawn = gen;
+    } else {
+      int r[2][4];
+      updateAnim(frame, p, now, r);
+      uint16_t* f = (uint16_t*)frame.getBuffer();
+      lcd.startWrite();
+      for (auto& q : r) {
+        lcd.setClipRect(q[0], q[1], q[2], q[3]);
+        frame.pushSprite(0, 0);
+        if (shown && f) memcpy(shown + (size_t)q[1] * W, f + (size_t)q[1] * W, (size_t)q[3] * W * 2);
+      }
+      lcd.clearClipRect();
+      lcd.endWrite();
+    }
+    vTaskDelay(pdMS_TO_TICKS(40));
+  }
+  upd.stopped = true;
+  vTaskDelete(nullptr);
+}
+}  // namespace
+
+void updateBegin(bool install) {
+  if (upd.run) return;
+  {
+    std::lock_guard<std::mutex> g(upd.m);
+    upd.install = install;
+    snprintf(upd.line, sizeof(upd.line), "%s", scr::tr("Connecting to the WiFi …"));
+    upd.progress = -1;
+    upd.gen++;
+  }
+  upd.run = true, upd.stopped = false;
+  // core 0, beside WiFi: the update itself goes on in setup() on core 1
+  if (xTaskCreatePinnedToCore(updTask, "updscreen", 10240, nullptr, 1, nullptr, 0) != pdPASS)
+    upd.run = false, upd.stopped = true;
+}
+
+void updateStep(const char* line, float progress) {
+  std::lock_guard<std::mutex> g(upd.m);
+  if (strcmp(upd.line, line)) {
+    snprintf(upd.line, sizeof(upd.line), "%s", line);
+    upd.gen++;
+  }
+  upd.progress = progress;
+}
+
+void updateEnd() {
+  if (!upd.run) return;
+  upd.run = false;
+  for (int i = 0; i < 50 && !upd.stopped; i++) delay(10);
+  dirty = true;
+}
 
 void stats(char* out, size_t n, bool reset) {
   uint32_t k = st.draws ? st.draws : 1;
