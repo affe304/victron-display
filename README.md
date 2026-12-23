@@ -73,6 +73,26 @@ Se "Det här är inte kontrollerat" längst ner.
   samma stil: Sol, Historik, enhetslistan, en enhets sida (värdena i rutor, tre i bredd), Inställningar, WiFi,
   tangentbordet, nyckeln, startbilden (logga, stapel och vad den gör) och uppdateringen. Nattläget är samma sak i mörkt.
 
+## Säkerhetskopia (från 1.2.0)
+Så att en trasig skärm kan bytas utan att någon lägger in alla enheter igen.
+- **Vad**: enheterna med MAC, nyckel, namn och instans, och alla inställningar (språk, ljus, larm, NMEA 2000,
+  Cerbons IP och WiFi med lösenord). Inte historiken. Filen innehåller alltså nycklarna och WiFi-lösenordet: förvara
+  kortet och filen därefter.
+- **SD-kort** i facket på baksidan (FAT32): skärmen sparar `victron-display-backup.json` där av sig själv några
+  sekunder efter att en enhet eller inställning ändrats, och vid start om kortet saknar den.
+- **Byta skärm**: flytta SD-kortet till den nya skärmen (med 1.2.0 eller senare). Har den inga enheter står det
+  **Säkerhetskopia hittad på SD-kortet** i enhetslistan med knappen **Återställ**. Ett tryck, skärmen startar om
+  och allt är som förut.
+- **Skyddet**: en skärm skriver av sig själv bara över en säkerhetskopia som den gjort själv (eller återställt från).
+  Den gamla skärmens kopia på kortet skrivs alltså inte över av den nya, inte ens om någon lägger till en enhet
+  först. Den nya skärmen kan ersätta den först med **Spara nu**, och då bara efter ett andra tryck.
+- **På skärmen**: Meny › Inställningar › **Säkerhetskopia**: vad kortet har (aktuell, äldre, från en annan skärm,
+  ingen), **Spara nu** och **Återställ** (två tryck). Utan kort: **Titta igen**.
+- **På webbsidan**: Inställningar › Säkerhetskopia: **Ladda ner säkerhetskopia** (filen till telefonen) och
+  **Återställ** från en fil. Fungerar utan SD-kort.
+- Kortet läses med SDMMC i 1-bitsläge på GPIO 38 (CLK), 40 (CMD) och 39 (D0), som Freenove anger för
+  FNK0104-korten. GPIO 38-41, 47 och 48 kan därför inte väljas för CAN-kortet.
+
 ## Rösten (engelska, även när skärmen är på svenska eller finska)
 - Tryck på laddnivån: "Battery at 78 percent. Engine charging, 42 amps."
 - Ett nytt fel eller larm sägs en gång: "Alarm. Battery 3, low cell voltage."
@@ -145,6 +165,9 @@ När WiFi är av lyssnar Bluetooth hela tiden; med WiFi på delas radion.
 ## Det här är inte kontrollerat
 - Provat på FNK0104S: start, WiFi (accesspunkten, av och på flera gånger) och omstarter, via den seriella porten.
   Inte provat: vad skärmen visar, pekskärmen i liggande läge, skärmsläckaren, pulsen, TTG och vila/laddas, Bluetooth-enheter, NMEA 2000.
+- Säkerhetskopian (1.2.0): filformatet och kontrollerna är testade på PC (test/test_backup.cpp) och sidorna är
+  ritade, men SD-kortet är inte provat på kortet. Pinnarna kommer från Freenoves uppgifter för 2,8"-kortet
+  (FNK0104B); 4,0"-kortet antas ha samma, som för skärmen, pekskärmen och ljudet.
 - 1.1.0 (nya utseendet) är bara ritat på PC med skärmens egen kod (test/render_screens.sh), inte sett på panelen.
   Där kontrolleras också att prickarna på linjerna, som skickas ensamma 16 gånger i sekunden, ger samma bild som hela sidan.
 - WiFi startar först som accesspunkt och med strömsparläget avstängt. Annars kraschade ESP32-S3:an

@@ -16,6 +16,7 @@
 #include <ESPmDNS.h>
 #include <NimBLEDevice.h>
 #include <Preferences.h>
+#include <SD_MMC.h>
 #include <Update.h>
 #include <WebServer.h>
 #include <WiFi.h>
@@ -46,6 +47,7 @@ using N2kBus = tNMEA2000_twai;
 #include "announce.h"
 #include "history.h"
 #include "demo.h"
+#include "backup.h"
 #include <esp_partition.h>
 #include <time.h>
 
@@ -237,6 +239,9 @@ static uint8_t freeInstance() {
 
 // --------------------------------------------------------------- storage ----
 
+static uint32_t backupDirtyAt = 0;  // something saved changed: a new backup on the SD card soon
+static bool demoOn = false;         // the demo mode: made-up devices on the screen
+
 static void saveDevices() {
   JsonDocument doc;
   JsonArray a = doc.to<JsonArray>();
@@ -254,6 +259,7 @@ static void saveDevices() {
   String s;
   serializeJson(doc, s);
   prefs.putBytes("devices", s.c_str(), s.length());
+  backupDirtyAt = millis() | 1;
 }
 
 static void loadConfig() {
@@ -278,6 +284,154 @@ static void loadConfig() {
     devices.push_back(d);
     if (devices.size() >= MAX_DEVICES) break;
   }
+}
+
+// ---------------------------------------------------------------- backup ----
+// The devices with their keys and the settings in one file (backup.h): on the SD card in the slot on
+// the back, saved by itself a few seconds after anything changes, and from the web page as a file.
+// A display with no devices that finds a backup on its card offers to restore it, so a display can be
+// changed by moving the card. The card is read with SDMMC in 1-bit mode, on the pins Freenove gives
+// for the FNK0104 boards' card slot.
+static constexpr int SD_CLK = 38, SD_CMD = 40, SD_D0 = 39;
+static const char* const BK_U8[] = {"lang", "bright", "volume", "sleep", "idle", "alarmsoc", "wifimode",
+                                    "n2ktx", "n2krx", "n2ktim", "n2kaddr"};
+static const char* const BK_BOOL[] = {"flip", "night", "voice", "n2k", "n2klom"};
+static const char* const BK_STR[] = {"ssid", "pass", "cerbo"};
+static bool sdOk = false;
+static uint32_t sdTriedAt = 0;
+static struct {
+  uint8_t state = 0;  // 0 no card, 1 a card without a backup, 2 a backup on it
+  int devices = 0;
+  uint32_t saved = 0;
+  bool same = false, foreign = false;
+} sdInfo;
+
+static void makeBackup(JsonDocument& doc) {
+  doc["app"] = backup::APP;
+  doc["v"] = backup::VERSION;
+  doc["fw"] = FW_VERSION;
+  doc["id"] = gwId;
+  doc["saved"] = unixNow();
+  JsonArray a = doc["devices"].to<JsonArray>();
+  size_t n = prefs.getBytesLength("devices");
+  if (n) {
+    std::vector<char> buf(n);
+    prefs.getBytes("devices", buf.data(), n);
+    JsonDocument d;
+    if (!deserializeJson(d, buf.data(), n))
+      for (JsonVariant o : d.as<JsonArray>()) a.add(o);
+  }
+  JsonObject st = doc["settings"].to<JsonObject>();
+  for (const char* k : BK_U8)
+    if (prefs.isKey(k)) st[k] = prefs.getUChar(k);
+  for (const char* k : BK_BOOL)
+    if (prefs.isKey(k)) st[k] = prefs.getBool(k);
+  for (const char* k : BK_STR)
+    if (prefs.isKey(k)) st[k] = prefs.getString(k);
+}
+
+// Puts a backup back and restarts; nullptr, or what was wrong
+static const char* restoreBackup(const char* json, size_t n) {
+  backup::Summary sm = backup::check(json, n);
+  if (!sm.ok) return sm.err;
+  JsonDocument doc;
+  if (deserializeJson(doc, json, n)) return "The backup file is damaged";
+  String dv;
+  serializeJson(doc["devices"], dv);
+  prefs.putBytes("devices", dv.c_str(), dv.length());
+  JsonObject st = doc["settings"];
+  for (const char* k : BK_U8)
+    if (st[k].is<int>()) prefs.putUChar(k, (uint8_t)st[k].as<int>());
+  for (const char* k : BK_BOOL)
+    if (st[k].is<bool>()) prefs.putBool(k, st[k].as<bool>());
+  for (const char* k : BK_STR)
+    if (st[k].is<const char*>()) prefs.putString(k, st[k].as<const char*>());
+  prefs.putBool("demo", false);
+  prefs.putString("bkadopt", sm.id);  // this display carries that backup on from now
+  Serial.printf("Backup: restored %d devices (made by %s, version %s), restarting\n", sm.devices, sm.id, sm.fw);
+  restartAt = millis() + 1500;
+  return nullptr;
+}
+
+static void sdLost() {
+  SD_MMC.end();
+  sdOk = false;
+  sdInfo = {};
+}
+
+static bool sdMount() {
+  if (sdOk) return true;
+  sdTriedAt = millis() | 1;
+  sdOk = SD_MMC.setPins(SD_CLK, SD_CMD, SD_D0) && SD_MMC.begin("/sdcard", true, false, SDMMC_FREQ_DEFAULT, 2);
+  if (!sdOk) SD_MMC.end();
+  else Serial.printf("SD card: %llu MB\n", (unsigned long long)(SD_MMC.cardSize() >> 20));
+  return sdOk;
+}
+
+// What the card holds now, compared with what the display has
+static void sdRead() {
+  sdInfo = {};
+  if (!sdOk) return;
+  if (SD_MMC.cardType() == CARD_NONE) return sdLost();
+  sdInfo.state = 1;
+  File f = SD_MMC.open(backup::FILE_NAME, "r");
+  if (!f) return;
+  size_t n = f.size();
+  String s = n <= backup::MAX_SIZE ? f.readString() : String();
+  f.close();
+  backup::Summary sm = backup::check(s.c_str(), s.length());
+  if (!sm.ok) return;
+  sdInfo.state = 2;
+  sdInfo.devices = sm.devices;
+  sdInfo.saved = sm.saved;
+  sdInfo.foreign = strcmp(sm.id, gwId.c_str()) != 0 && prefs.getString("bkadopt", "") != sm.id;
+  JsonDocument card, now;
+  deserializeJson(card, s);
+  makeBackup(now);
+  sdInfo.same = backup::body(card) == backup::body(now);
+}
+
+// A new backup on the card, in place of the one there; nullptr, or what was wrong
+static const char* sdWrite() {
+  if (!sdMount()) return "No SD card";
+  JsonDocument doc;
+  makeBackup(doc);
+  String s;
+  serializeJsonPretty(doc, s);
+  File f = SD_MMC.open(backup::TMP_NAME, "w");
+  if (!f) {
+    sdLost();
+    return "Could not save on the SD card";
+  }
+  size_t w = f.print(s);
+  f.close();
+  if (w != s.length()) {
+    SD_MMC.remove(backup::TMP_NAME);
+    sdLost();
+    return "Could not save on the SD card";
+  }
+  SD_MMC.remove(backup::FILE_NAME);
+  if (!SD_MMC.rename(backup::TMP_NAME, backup::FILE_NAME)) {
+    sdLost();
+    return "Could not save on the SD card";
+  }
+  sdRead();
+  Serial.printf("Backup: saved on the SD card (%u bytes)\n", (unsigned)s.length());
+  return nullptr;
+}
+
+// From loop(): saves a few seconds after a change, when there is something to save and the card's
+// backup is this display's own (or there is none yet)
+static void serviceBackup() {
+  uint32_t now = millis();
+  if (!backupDirtyAt || now - backupDirtyAt < 3000) return;
+  backupDirtyAt = 0;
+  if (devices.empty()) return;
+  if (!sdOk && sdTriedAt && now - sdTriedAt < 60000) return;  // no card: looked a moment ago
+  if (!sdMount()) return;
+  sdRead();
+  if (sdInfo.state == 2 && (sdInfo.same || sdInfo.foreign)) return;
+  sdWrite();
 }
 
 // ------------------------------------------------------------- bluetooth ----
@@ -589,6 +743,15 @@ static void handleStatus() {
   }
   w["ap"] = apOn;
   netupd::json(doc["net"].to<JsonObject>());
+  JsonObject sd = doc["sd"].to<JsonObject>();
+  sd["card"] = sdInfo.state > 0;
+  if (sdInfo.state == 2) {
+    sd["devices"] = sdInfo.devices;
+    sd["saved"] = sdInfo.saved;
+    sd["same"] = sdInfo.same;
+    sd["foreign"] = sdInfo.foreign;
+  }
+  if (unixNow()) sd["now"] = unixNow();
   JsonObject c = doc["cerbo"].to<JsonObject>();
   c["ok"] = cerboOnline();
   c["manual"] = cerboManual;
@@ -857,6 +1020,7 @@ static void handleCerboSave() {
   if (ip.length() && !parsed.fromString(ip)) return reply(400, "Type an IP address, for example 192.168.1.50.");
   cerboManual = ip;
   prefs.putString("cerbo", ip);
+  backupDirtyAt = millis() | 1;
   cerboKnown = ip.length() > 0;
   if (cerboKnown) cerboIp = parsed;
   lastAck = 0;
@@ -878,6 +1042,8 @@ static void handleN2kSave() {
   if (server.hasArg("tx") && server.hasArg("rx")) {  // other pins: applied after a restart
     int tx = server.arg("tx").toInt(), rx = server.arg("rx").toInt();
     if (tx < 0 || rx < 0 || tx > 48 || rx > 48 || tx == rx) return reply(400, "Choose two different pins.");
+    auto sdPin = [](int p) { return p == 38 || p == 39 || p == 40 || p == 41 || p == 47 || p == 48; };
+    if (sdPin(tx) || sdPin(rx)) return reply(400, "GPIO 38-41, 47 and 48 go to the SD card slot. Choose other pins.");
     if (tx != n2kBus.txGpio() || rx != n2kBus.rxGpio()) {
       prefs.putUChar("n2ktx", tx);
       prefs.putUChar("n2krx", rx);
@@ -889,6 +1055,7 @@ static void handleN2kSave() {
     prefs.putBool("n2klom", l);
     n2kBus.setListenOnly(l);
   }
+  backupDirtyAt = millis() | 1;
   reply(200);
   if (on != n2kOn) restartAt = millis() + 1000;
 }
@@ -934,6 +1101,26 @@ static void handleUpdateOnline() {
   reply(200);
 }
 
+// The backup as a file for the phone (it holds the keys and the WiFi password: only from the page)
+static void handleBackupGet() {
+  if (!guarded()) return;
+  JsonDocument doc;
+  makeBackup(doc);
+  String s;
+  serializeJsonPretty(doc, s);
+  server.sendHeader("Content-Disposition", "attachment; filename=\"victron-display-backup.json\"");
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", s);
+}
+static void handleRestore() {
+  if (!guarded()) return;
+  if (demoOn) return reply(400, "End the demo first.");
+  const String& body = server.arg("plain");
+  const char* err = restoreBackup(body.c_str(), body.length());
+  if (err) return reply(400, err);
+  reply(200);
+}
+
 static void setupWeb() {
   static const char* headers[] = {"X-Brygga"};
   server.collectHeaders(headers, 1);
@@ -953,6 +1140,8 @@ static void setupWeb() {
   server.on("/api/update", HTTP_POST, handleUpdateDone, handleUpdateChunk);
   server.on("/api/update/check", HTTP_POST, handleUpdateCheck);
   server.on("/api/update/online", HTTP_POST, handleUpdateOnline);
+  server.on("/api/backup", HTTP_POST, handleBackupGet);
+  server.on("/api/restore", HTTP_POST, handleRestore);
   server.onNotFound([] {  // also makes phones open the page when they join our network
     server.sendHeader("Location", apOn ? "http://192.168.4.1/" : "/");
     server.send(302, "text/plain", "");
@@ -1099,9 +1288,8 @@ static String defaultName(const Seen& s) {
   return s.recordType == vble::REC_BATTERY_MONITOR && n == 1 ? String(t) : String(t) + " " + n;
 }
 
-// The demo mode: the screen shows made-up devices and history (demo.h). Only the screen: NMEA
-// 2000, the Cerbo, the warnings, the alarm and the history go on with the real devices.
-static bool demoOn = false;
+// The demo mode (demoOn, above): the screen shows made-up devices and history (demo.h). Only the
+// screen: NMEA 2000, the Cerbo, the warnings, the alarm and the history go on with the real devices.
 static scr::Dev demoView[10];
 static int demoN = 0;
 
@@ -1156,11 +1344,33 @@ static void actWifi(uint8_t m) {
   wifiMode = m == 2 ? 2 : 0;
   wifiUntil = m == 1 ? (now + WIFI_TEMP_MS) | 1 : 0;
   prefs.putUChar("wifimode", wifiMode);
+  backupDirtyAt = millis() | 1;
 }
 
 static void actN2k(bool on) {
   prefs.putBool("n2k", on);
   restartAt = millis() + 800;
+}
+
+// The screen opened the backup page: look for a card again
+static void actBackupLook() {
+  if (!sdOk) sdMount();
+  sdRead();
+  if (sdOk && sdInfo.state == 1 && !devices.empty()) sdWrite();  // a new card: a backup on it at once
+}
+static const char* actBackupSave() {
+  if (demoOn) return "End the demo first.";
+  if (devices.empty()) return "There are no devices to save yet.";
+  return sdWrite();
+}
+static const char* actBackupRestore() {
+  if (demoOn) return "End the demo first.";
+  if (!sdMount()) return "No SD card";
+  File f = SD_MMC.open(backup::FILE_NAME, "r");
+  if (!f) return "There is no backup on the SD card";
+  String s = f.size() <= backup::MAX_SIZE ? f.readString() : String();
+  f.close();
+  return restoreBackup(s.c_str(), s.length());
 }
 
 static scr::Dev view[MAX_DEVICES];  // the screen's view of the devices, made in serviceScreen()
@@ -1332,6 +1542,13 @@ void setup() {
     snprintf(id, sizeof id, "%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
     gwId = id;
   }
+  // the SD card: a backup on it if it has none of this display's, or an older one
+  if (sdMount()) {
+    sdRead();
+    if (!devices.empty() && (sdInfo.state == 1 || (sdInfo.state == 2 && !sdInfo.same && !sdInfo.foreign))) sdWrite();
+    Serial.printf("Backup on the SD card: %s\n", sdInfo.state == 2 ? (sdInfo.same ? "up to date" : "another") : "none");
+  }
+  TRACE("sd\n");
   Network.begin();  // the TCP/IP stack, for the web server, without starting WiFi
   setupWeb();
   TRACE("net + web\n");
@@ -1572,6 +1789,12 @@ static void serviceScreen() {
   info.socAlarmAcked = annWatch.alarmAcked;
   info.demo = demoOn;
   info.ttgCalmOk = ttgCalmOk, info.ttgCalm = ttgCalm;
+  info.sd = sdInfo.state;
+  info.sdDevices = sdInfo.devices;
+  info.sdSaved = sdInfo.saved;
+  info.sdSame = sdInfo.same;
+  info.sdForeign = sdInfo.foreign;
+  info.realDevices = (int)devices.size();
   static uint32_t demoAt = 0;
   if (demoOn && (now - demoAt >= 500 || !demoN)) {
     demoAt = now;
@@ -1589,6 +1812,9 @@ static void serviceScreen() {
   act.updCheck = actUpdCheck;
   act.updInstall = actUpdInstall;
   act.demo = actDemo;
+  act.backupLook = actBackupLook;
+  act.backupSave = actBackupSave;
+  act.backupRestore = actBackupRestore;
   if (demoOn) screen::service(demoView, demoN, info, act);
   else screen::service(view, n, info, act);
   screen::Ui u;
@@ -1602,6 +1828,7 @@ static void serviceScreen() {
     prefs.putUChar("sleep", u.sleepMin);
     prefs.putUChar("idle", u.idleTenths);
     prefs.putUChar("alarmsoc", u.alarmSoc);
+    backupDirtyAt = millis() | 1;
     alarmSoc = u.alarmSoc;
     voiceVolume(u.voice, u.volume);
   }
@@ -1679,6 +1906,7 @@ void loop() {
   TIMED(6, serviceN2k());
   TIMED(7, serviceSerial());
   TIMED(8, netupd::service(WiFi.status() == WL_CONNECTED));
+  serviceBackup();
   {
     uint32_t d = micros() - loopStart;
     loopsTimed++;

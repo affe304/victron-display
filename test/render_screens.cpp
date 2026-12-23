@@ -176,6 +176,22 @@ int main() {
       scr::lang = scr::LANG_SV; u.updAgeS = 240; page(s, ui, v, u, "test/out/20c-wifi-up-to-date-sv.ppm");
       scr::lang = scr::LANG_FI; u.latest = "1.0.2"; u.newer = true; page(s, ui, v, u, "test/out/20d-wifi-newer-fi.ppm");
       scr::lang = scr::LANG_EN; }
+    // the backup page, and the offer on a new display with the old one's card
+    { screen::Info b = in; b.unixNow = 1798024000; b.realDevices = (int)v.size();
+      ui.view = screen::V_BACKUP;
+      b.sd = 0; page(s, ui, v, b, "test/out/25-backup-no-card.ppm");
+      b.sd = 2; b.sdDevices = 8; b.sdSaved = b.unixNow - 240; b.sdSame = true; page(s, ui, v, b, "test/out/25b-backup-saved.ppm");
+      b.sdSame = false; b.sdForeign = true; b.sdSaved = b.unixNow - 3 * 86400; ui.confirm = 1;
+      page(s, ui, v, b, "test/out/25c-backup-other-display.ppm"); ui.confirm = 0;
+      scr::lang = scr::LANG_SV; ui.night = true; page(s, ui, v, b, "test/out/25d-backup-other-sv-night.ppm"); ui.night = false;
+      std::vector<scr::Dev> none;
+      b.realDevices = 0; ui.view = screen::V_LIST;
+      page(s, ui, none, b, "test/out/25e-restore-offer-sv.ppm");
+      scr::lang = scr::LANG_FI; page(s, ui, none, b, "test/out/25f-restore-offer-fi.ppm");
+      scr::lang = scr::LANG_EN; page(s, ui, none, b, "test/out/25g-restore-offer.ppm");
+      ui.view = screen::V_SETTINGS; scr::lang = scr::LANG_SV; page(s, ui, v, b, "test/out/25h-settings-sv.ppm");
+      scr::lang = scr::LANG_FI; page(s, ui, v, b, "test/out/25i-settings-fi.ppm");
+      scr::lang = scr::LANG_EN; ui.view = screen::V_LIST; }
     ui.view = screen::V_NETS; ui.scroll = 0; page(s, ui, v, w, "test/out/21-wifi-nets.ppm");
     ui.view = screen::V_PASS; snprintf(ui.ssid, sizeof(ui.ssid), "Hemma 5G"); snprintf(ui.pass, sizeof(ui.pass), "Segla2024"); ui.kb = 0;
     page(s, ui, v, w, "test/out/22-wifi-pass.ppm");

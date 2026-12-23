@@ -68,6 +68,12 @@ ol{padding-left:20px;margin:6px 0;font-size:14px;color:var(--dim)}
 <p class="err" id="nuErr"></p><div class="row"><button class="main" id="uNet" hidden></button><button id="uCheck" data-t="Check for update"></button></div>
 <p class="dim" style="margin-top:18px" data-t="Or install from a file:"></p><label><span data-t="Update file (.bin)"></span><input id="bin" type="file" accept=".bin"></label>
 <p class="err" id="uErr"></p><div class="row"><button id="uGo" data-t="Install"></button></div></div></details>
+<details><summary data-t="Backup"></summary><div>
+<p class="dim" data-t="The devices with their keys and all settings, WiFi too. With the file, a new display gets everything back. Keep it in a safe place."></p>
+<p class="dim" id="bSd"></p>
+<p class="err" id="bErr"></p><div class="row"><button class="main" id="bGet" data-t="Download backup"></button></div>
+<p class="dim" style="margin-top:18px" data-t="Restore on this display from a file:"></p><label><span data-t="Backup file (.json)"></span><input id="bFile" type="file" accept=".json,application/json"></label>
+<p class="err" id="rErr"></p><div class="row"><button id="bGo" data-t="Restore"></button></div></div></details>
 </main>
 <dialog id="dlg"><h2 id="dTitle"></h2><p class="dim mono" id="dMac"></p>
 <label id="dMacBox" hidden><span data-t="MAC address"></span><input id="dMacIn" class="mono" autocomplete="off"></label>
@@ -103,7 +109,15 @@ const SV={
 'Internet':'Internet','No internet':'Inget internet','Checking internet …':'Kontrollerar internet …',
 'Version {0} is available. Install it under Settings, Update the display.':'Version {0} finns. Installera den under Inställningar, Uppdatera skärmen.',
 'Version {0} is available online.':'Version {0} finns online.','This is the latest version.':'Det här är den senaste versionen.',
-'Checked {0} ago.':'Kontrollerat för {0} sedan.','{0} min':'{0} min','{0} h':'{0} tim','less than a minute':'mindre än en minut',
+'Checked {0} ago.':'Kontrollerat för {0} sedan.','Backup':'Säkerhetskopia','Download backup':'Ladda ner säkerhetskopia',
+'The devices with their keys and all settings, WiFi too. With the file, a new display gets everything back. Keep it in a safe place.':'Enheterna med nycklar och alla inställningar, även WiFi. Med filen får en ny skärm tillbaka allt. Spara den på ett säkert ställe.',
+'Restore on this display from a file:':'Återställ den här skärmen från en fil:','Backup file (.json)':'Säkerhetskopia (.json)','Restore':'Återställ','Restored. The display restarts.':'Återställd. Skärmen startar om.',
+'No SD card in the display. With one in the slot on the back, the display keeps a backup on it by itself.':'Inget SD-kort i skärmen. Med ett kort i facket på baksidan sparar skärmen en säkerhetskopia där av sig själv.',
+'SD card: no backup on it yet.':'SD-kort: ingen säkerhetskopia än.','SD card: a backup from another display, {0} devices.':'SD-kort: en säkerhetskopia från en annan skärm, {0} enheter.',
+'SD card: the backup is up to date, {0} devices.':'SD-kort: säkerhetskopian är aktuell, {0} enheter.','SD card: an older backup, {0} devices. A new one is saved in a moment.':'SD-kort: en äldre säkerhetskopia, {0} enheter. En ny sparas strax.',
+'Saved {0} ago.':'Sparad för {0} sedan.','The backup file is empty or too big':'Säkerhetskopian är tom eller för stor','The backup file is damaged':'Säkerhetskopian är skadad',
+'This is not a backup from the display':'Det här är ingen säkerhetskopia från skärmen','The backup is from a newer version. Update the display first.':'Säkerhetskopian är från en nyare version. Uppdatera skärmen först.',
+'The backup has no devices':'Säkerhetskopian har inga enheter','End the demo first.':'Avsluta demon först.','{0} min':'{0} min','{0} h':'{0} tim','less than a minute':'mindre än en minut',
 'The display restarts and checks online. It takes about 20 seconds.':'Skärmen startar om och kollar online. Det tar ungefär 20 sekunder.',
 'The display restarts, downloads and installs. It takes about a minute.':'Skärmen startar om, laddar ner och installerar. Det tar ungefär en minut.',
 'There is no newer version online.':'Det finns ingen nyare version online.','The display could not connect to the WiFi network.':'Skärmen kunde inte ansluta till WiFi-nätet.',
@@ -196,7 +210,12 @@ function drawUpd(){const ne=S.net||{},st=ne.st,busy=st=='checking'||st=='install
   :ne.inet===false?['warn',T('The display has no internet, so it cannot fetch updates. It needs a WiFi network with internet; its own network has none.')]
   :ne.latest?[ne.newer?'ok':'dim',(ne.newer?T('Version {0} is available online.',ne.latest):T('This is the latest version.'))+' '+T('Checked {0} ago.',ago(ne.checked))]:['dim',T('Not checked yet.')];
  $('upNet').className=k;$('upNet').textContent=t;$('uNet').hidden=!ne.newer||busy;$('uNet').textContent=T('Install {0}',ne.latest||'');$('uCheck').disabled=busy||ne.inet===false;
- $('nuErr').textContent=ne.err&&!busy?T(ne.err):''}
+ $('nuErr').textContent=ne.err&&!busy?T(ne.err):'';drawSd()}
+function drawSd(){const sd=S.sd||{};
+ $('bSd').textContent=!sd.card?T('No SD card in the display. With one in the slot on the back, the display keeps a backup on it by itself.')
+  :sd.devices==null?T('SD card: no backup on it yet.')
+  :(sd.foreign?T('SD card: a backup from another display, {0} devices.',sd.devices):sd.same?T('SD card: the backup is up to date, {0} devices.',sd.devices):T('SD card: an older backup, {0} devices. A new one is saved in a moment.',sd.devices))
+   +(sd.saved&&sd.now&&sd.now>=sd.saved?' '+T('Saved {0} ago.',ago(sd.now-sd.saved)):'')}
 function drawPgn(){const b=S.n2k,P=b.pgn||[];
  $('pgns').innerHTML=P.map(p=>{const who=S.dev.filter(x=>x.age!=null&&x.age<60&&!x.wrongKey&&(x.pgn||[]).includes(p.p)).map(x=>(x.name||x.product||x.mac)+(b.on?' ('+T('instance {0}',x.inst)+')':'')).join(', '),live=b.on&&who&&p.age!=null&&p.age<15;
   const[k,t]=live?['ok',T('Sending now from {0}',who)]:who?b.on?['warn',T('Waiting for the network. Has values from {0}',who)]:['dim',T('Would be sent from {0}',who)]:['dim',T('None of your devices give these values right now')];
@@ -244,6 +263,11 @@ $('gSave').onclick=()=>run('gSave','gErr',async()=>{await post('/api/cerbo',{ip:
 $('nSave').onclick=()=>run('nSave','nErr',async()=>{const o={on:$('nOn').checked?1:0};if(S.n2k.can){o.timing=$('nTim').value;o.lom=$('nLom').checked?1:0}await post('/api/n2k',o);$('nErr').textContent=T('Saved. If it changed, the display restarts.')});
 $('uCheck').onclick=()=>run('uCheck','nuErr',async()=>{await post('/api/update/check',{});setTimeout(tick,600)});
 $('uNet').onclick=()=>run('uNet','nuErr',async()=>{await post('/api/update/online',{});setTimeout(tick,600)});
+$('bGet').onclick=()=>run('bGet','bErr',async()=>{const r=await fetch('/api/backup',{method:'POST',headers:{'X-Brygga':'1'}});if(!r.ok)throw Error(T('Something went wrong'));
+ const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='victron-display-backup.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)});
+$('bGo').onclick=()=>run('bGo','rErr',async()=>{const f=$('bFile').files[0];if(!f)throw Error(T('Choose a file first.'));
+ const r=await fetch('/api/restore',{method:'POST',headers:{'X-Brygga':'1','Content-Type':'text/plain'},body:await f.text()});const j=await r.json();if(!r.ok)throw Error(T(j.error||'Something went wrong'));
+ $('rErr').textContent=T('Restored. The display restarts.')});
 $('uGo').onclick=()=>run('uGo','uErr',async()=>{const f=$('bin').files[0];if(!f)throw Error(T('Choose a file first.'));$('uErr').textContent=T('Installing …');const d=new FormData();d.append('f',f);await post('/api/update',d);$('uErr').textContent=T('Done. The display restarts.')});
 lang();
 tick().then(()=>{if(S){$('gx').value=S.cerbo.manual;$('nOn').checked=S.n2k.on;if(!S.wifi.ok)$('wBox').open=true}});setInterval(tick,2000);

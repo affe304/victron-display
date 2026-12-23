@@ -62,6 +62,13 @@ struct Info {
   // the time to go, calmer (scr::TtgCalm, kept up by main every second), when ttgCalmOk
   bool ttgCalmOk = false;
   double ttgCalm = 0;
+  // the backup on the SD card
+  uint8_t sd = 0;           // 0 no card, 1 a card without a backup, 2 a backup on it
+  int sdDevices = 0;        // how many devices it holds
+  uint32_t sdSaved = 0;     // unix time it was made, 0 if not known
+  bool sdSame = false;      // the same as the display has now
+  bool sdForeign = false;   // made by another display (the old one, when a display was changed)
+  int realDevices = 0;      // devices added, also in the demo mode
 };
 
 // What the screen's buttons ask main.cpp to do
@@ -76,13 +83,16 @@ struct Actions {
   const char* (*updCheck)() = nullptr;   // ask GitHub (restarts); nullptr = ok, else an error
   const char* (*updInstall)() = nullptr; // install the newer version (restarts)
   void (*demo)(bool on) = nullptr;       // the demo mode on or off
+  void (*backupLook)() = nullptr;        // the backup page opened: look at the SD card again
+  const char* (*backupSave)() = nullptr;     // a backup on the card now; nullptr = ok, else an error
+  const char* (*backupRestore)() = nullptr;  // put the card's backup back (restarts); nullptr = ok
 };
 
 // The overview, the history, and everything else under Menu. The solar page (between the
 // overview and the history) is there only while a solar charger is added.
 enum Page : uint8_t { P_HOME, P_HIST, P_MENU, P_SOLAR };
 // Menu opens on the device list. Settings › WiFi › networks › password.
-enum View : uint8_t { V_LIST, V_DEVICE, V_SETTINGS, V_NEAR, V_KEY, V_WIFI, V_NETS, V_PASS };
+enum View : uint8_t { V_LIST, V_DEVICE, V_SETTINGS, V_NEAR, V_KEY, V_WIFI, V_NETS, V_PASS, V_BACKUP };
 
 struct Ui {
   Page page = P_HOME;
@@ -98,6 +108,7 @@ struct Ui {
   char msg[96] = "";
   scr::Level msgLevel = scr::L_OK;
   bool armed = false;   // Delete pressed once
+  uint8_t confirm = 0;  // the backup page: 1 Restore pressed once, 2 Save over another display's backup
   // settings changed on the screen; screen.cpp applies them and main saves them
   uint8_t bright = 70;  // %
   bool flip = false;

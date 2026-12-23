@@ -71,7 +71,8 @@ lgfx::VLWfont fT, fTB, fS, fSM, fSB, fH2, fR, fM, fL, fV, fB, fX;
 enum Act : uint8_t {
   A_TAB, A_SAY, A_SETTINGS, A_WIFI, A_N2K, A_LANG, A_DIM, A_BRIGHT, A_FLIP, A_THEME, A_VOICE, A_VOL_DN, A_VOL_UP,
   A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_ALARM_DN, A_ALARM_UP, A_HIST_Q, A_HIST_RANGE, A_SOLAR_GRAPH, A_DEMO, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
-  A_KBDEL, A_KBSHIFT, A_KBSYM, A_KBOK, A_UPD_CHECK, A_UPD_INSTALL, A_BACK, A_ADD, A_DEV, A_NEAR, A_KEYCH, A_KEYDEL, A_KEYOK, A_DELETE, A_UP, A_DOWN
+  A_KBDEL, A_KBSHIFT, A_KBSYM, A_KBOK, A_UPD_CHECK, A_UPD_INSTALL, A_BACK, A_ADD, A_DEV, A_NEAR, A_KEYCH, A_KEYDEL, A_KEYOK, A_DELETE, A_UP, A_DOWN,
+  A_BACKUP_OPEN, A_BK_SAVE, A_BK_RESTORE
 };
 struct Btn { int16_t x, y, w, h; Act act; int16_t arg; bool round; };  // round: a card of its own, as wide
 Btn btns[56];
@@ -297,6 +298,15 @@ void duration(char* out, size_t n, double sec) {
   if (m < 60) snprintf(out, n, "%ld min", m);
   else if (m < 48 * 60) snprintf(out, n, "%ld h %ld min", m / 60, m % 60);
   else snprintf(out, n, "%ld %s %ld h", m / 1440, tr("d"), m % 1440 / 60);
+}
+
+// How long ago: "just now", "4 min ago", "3 h ago", "2 days ago"
+void agoText(char* out, size_t n, uint32_t sec) {
+  uint32_t m = (sec + 30) / 60;
+  if (m < 1) snprintf(out, n, "%s", tr("just now"));
+  else if (m < 90) snprintf(out, n, tr("%u min ago"), (unsigned)m);
+  else if (m < 48 * 60) snprintf(out, n, tr("%u h ago"), (unsigned)((m + 30) / 60));
+  else snprintf(out, n, tr("%u days ago"), (unsigned)(m / 1440));
 }
 
 // Amperes: one decimal under 100
@@ -874,7 +884,7 @@ void toast(lgfx::LovyanGFX& g, const char* msg, int y, int h) {
 }
 
 // Every device with its state and values, like the Cerbo's device list
-void menuList(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n) {
+void menuList(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info& in) {
   const int top = 52, rowH = 38, step = 44, rows = (CH - top + step - rowH) / step;
   int bs = width(g, &fSM, tr("Settings")) + 28, ba = width(g, &fSM, tr("+ Add")) + 28;
   if (bs < 84) bs = 84;
@@ -889,6 +899,25 @@ void menuList(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n) {
     char c[8];
     snprintf(c, sizeof(c), "%d", n);
     text(g, &fS, 10 + tw + 8, 28, c, DIM, textdatum_t::middle_left);
+  }
+  if (!n && in.sd == 2 && in.sdDevices > 0) {
+    // a new display with the old one's card: everything back in one tap
+    char t[96], ago[24];
+    card(g, 10, top, W - 20, 130, ACC);
+    text(g, &fSM, 24, top + 28, tr("Backup found on the SD card"), INK, textdatum_t::baseline_left, W - 48);
+    if (in.unixNow && in.sdSaved && in.unixNow >= in.sdSaved) {
+      agoText(ago, sizeof(ago), in.unixNow - in.sdSaved);
+      snprintf(t, sizeof(t), tr("%d devices and the settings · saved %s"), in.sdDevices, ago);
+    } else {
+      snprintf(t, sizeof(t), tr("%d devices and the settings"), in.sdDevices);
+    }
+    text(g, &fT, 24, top + 48, t, DIM, textdatum_t::baseline_left, W - 48);
+    const char* rl = tr("Restore");
+    int rw = width(g, &fSM, rl) + 44;
+    button(g, 24, top + 66, rw < 120 ? 120 : rw, 40, rl, A_BK_RESTORE, 0, B_MAIN);
+    text(g, &fT, 24, top + 160, tr("Or tap + Add to add the devices one by one."), DIM, textdatum_t::baseline_left, W - 48);
+    if (*ui.msg) toast(g, ui.msg, CH - 50, 40);
+    return;
   }
   if (!n) {
     card(g, 10, top, W - 20, 110, CARD);
@@ -1066,7 +1095,13 @@ void menuSettings(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   int dw = width(g, &fSM, dl) + 28;
   if (dw < 68) dw = 68;
   button(g, W - 10 - dw, 10, dw, 32, dl, A_DEMO, 0, in.demo ? B_MAIN : B_SOFT);
-  header(g, tr("Settings"), W - 10 - dw - 8);
+  // the backup of the devices and the settings, on the SD card
+  const char* bl = tr("Backup");
+  int bw = width(g, &fSM, bl) + 28;
+  if (bw < 68) bw = 68;
+  const int bxb = W - 10 - dw - 8 - bw;
+  button(g, bxb, 10, bw, 32, bl, A_BACKUP_OPEN);
+  header(g, tr("Settings"), bxb - 8);
   const int top = 50, rh = 42, x0 = 22, xr = W - 22;
   card(g, 10, top, W - 20, 5 * rh, CARD);
   for (int i = 1; i < 5; i++) g.drawFastHLine(x0, top + i * rh, xr - x0, GRID);
@@ -1166,11 +1201,7 @@ void menuWifi(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   else if (*in.latest) {
     // when it was looked for: the answer is from the last check (at a start, or Check), not from now
     char ago[24];
-    uint32_t m = (in.updAgeS + 30) / 60;
-    if (m < 1) snprintf(ago, sizeof(ago), "%s", tr("just now"));
-    else if (m < 90) snprintf(ago, sizeof(ago), tr("%u min ago"), (unsigned)m);
-    else if (m < 48 * 60) snprintf(ago, sizeof(ago), tr("%u h ago"), (unsigned)((m + 30) / 60));
-    else snprintf(ago, sizeof(ago), tr("%u days ago"), (unsigned)(m / 1440));
+    agoText(ago, sizeof(ago), in.updAgeS);
     if (in.newer) snprintf(t, sizeof(t), tr("Version %s is available · checked %s"), in.latest, ago), col = ACC;
     else snprintf(t, sizeof(t), tr("Up to date · checked %s"), ago), col = in.updAgeS < 3600 ? OK : DIM;
   }
@@ -1331,6 +1362,65 @@ void menuKey(lgfx::LovyanGFX& g, const Ui& ui) {
   }
 }
 
+// The backup: what the SD card holds, saving and restoring, and how a display is changed
+void menuBackup(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
+  char t[128], ago[24];
+  header(g, tr("Backup"));
+  const int x0 = 24;
+  card(g, 10, 50, W - 20, 128, CARD);
+  text(g, &fSM, x0, 74, tr("SD card"), INK, textdatum_t::baseline_left);
+  uint32_t col = DIM;
+  ago[0] = 0;
+  if (in.unixNow && in.sdSaved && in.unixNow >= in.sdSaved) agoText(ago, sizeof(ago), in.unixNow - in.sdSaved);
+  if (in.sd == 0) {
+    snprintf(t, sizeof(t), "%s", tr("No SD card. Put one (FAT32) in the slot on the back."));
+  } else if (in.sd == 1) {
+    snprintf(t, sizeof(t), "%s", tr(in.realDevices ? "No backup on the card yet." : "No backup on the card. Add the devices first."));
+    col = WARN;
+  } else if (in.sdForeign) {
+    if (*ago) snprintf(t, sizeof(t), tr("A backup from another display: %d devices · saved %s"), in.sdDevices, ago);
+    else snprintf(t, sizeof(t), tr("A backup from another display: %d devices"), in.sdDevices);
+    col = WARN;
+  } else if (in.sdSame) {
+    if (*ago) snprintf(t, sizeof(t), tr("Saved · %d devices and the settings · %s"), in.sdDevices, ago);
+    else snprintf(t, sizeof(t), tr("Saved · %d devices and the settings"), in.sdDevices);
+    col = OK;
+  } else {
+    snprintf(t, sizeof(t), tr("An older backup: %d devices. A new one is saved in a moment."), in.sdDevices);
+  }
+  wrap(g, &fT, x0, 94, t, col, W - 2 * x0, 16);
+  // the buttons: look again without a card; save; restore (pressed twice)
+  int bx = x0;
+  const int by = 128, bh = 36;
+  auto btn = [&](const char* l, Act a, Style st, bool on = true) {
+    int w = width(g, &fSM, l) + 32;
+    if (w < 110) w = 110;
+    button(g, bx, by, w, bh, l, a, 0, st, nullptr, on);
+    bx += w + 10;
+  };
+  if (in.sd == 0) {
+    btn(tr("Look again"), A_BACKUP_OPEN, B_SOFT);
+  } else {
+    // another display's backup (or this one has nothing): Restore first and in blue; its own: Save first
+    const bool restoreFirst = in.sd == 2 && (in.sdForeign || !in.realDevices);
+    auto restore = [&] {
+      if (in.sd == 2)
+        btn(tr(ui.confirm == 1 ? "Tap again to restore" : "Restore"), A_BK_RESTORE,
+            ui.confirm == 1 ? B_ALERT : restoreFirst ? B_MAIN : B_SOFT);
+    };
+    if (restoreFirst) restore();
+    btn(tr(ui.confirm == 2 ? "Tap again to replace it" : "Save now"), A_BK_SAVE, ui.confirm == 2 ? B_ALERT : B_SOFT,
+        in.realDevices > 0 && !demoNow);
+    if (!restoreFirst) restore();
+  }
+  // what it is for
+  card(g, 10, 186, W - 20, 70, CARD);
+  wrap(g, &fT, x0, 206, tr("The devices with their keys and all settings, WiFi too. Saved by itself when something changes."),
+       DIM, W - 2 * x0, 16);
+  wrap(g, &fT, x0, 240, tr("New display: move the card to it and tap Restore."), INK, W - 2 * x0, 16);
+  if (*ui.msg) toast(g, ui.msg, 110, 56);
+}
+
 void menu(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in) {
   switch (ui.view) {
     case V_DEVICE: menuDevice(g, ui, d, n); break;
@@ -1340,7 +1430,8 @@ void menu(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in) 
     case V_WIFI: menuWifi(g, ui, in); break;
     case V_NETS: menuNets(g, ui, in); break;
     case V_PASS: menuPass(g, ui); break;
-    default: menuList(g, ui, d, n); break;
+    case V_BACKUP: menuBackup(g, ui, in); break;
+    default: menuList(g, ui, d, n, in); break;
   }
 }
 
@@ -1658,6 +1749,35 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
       keepMsg = true;
       break;
     }
+    case A_BACKUP_OPEN:
+      ui.view = V_BACKUP;
+      ui.confirm = 0;
+      if (a.backupLook) a.backupLook();
+      break;
+    case A_BK_SAVE: {
+      if (in.sd == 2 && in.sdForeign && ui.confirm != 2) {  // another display's backup: only on a second tap
+        ui.confirm = 2;
+        return true;
+      }
+      ui.confirm = 0;
+      const char* err = a.backupSave ? a.backupSave() : "";
+      snprintf(ui.msg, sizeof(ui.msg), "%s", err ? tr(err) : tr("Saved on the SD card"));
+      ui.msgLevel = err ? scr::L_BAD : scr::L_OK;
+      keepMsg = true;
+      break;
+    }
+    case A_BK_RESTORE: {
+      if (ui.view == V_BACKUP && ui.confirm != 1) {  // on the backup page: pressed twice
+        ui.confirm = 1;
+        return true;
+      }
+      ui.confirm = 0;
+      const char* err = a.backupRestore ? a.backupRestore() : "";
+      snprintf(ui.msg, sizeof(ui.msg), "%s", err ? tr(err) : tr("Restoring … restarting"));
+      ui.msgLevel = err ? scr::L_BAD : scr::L_INFO;
+      keepMsg = true;
+      break;
+    }
     case A_DEMO:  // on: straight to the overview to see it
       if (a.demo) a.demo(!in.demo);
       if (!in.demo) ui.page = P_HOME, ui.view = V_LIST, ui.scroll = 0;
@@ -1698,8 +1818,8 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
       break;
     }
     case A_BACK:
-      ui.view = ui.view == V_KEY ? V_NEAR : ui.view == V_WIFI ? V_SETTINGS : ui.view == V_NETS ? V_WIFI
-              : ui.view == V_PASS ? V_NETS : V_LIST;
+      ui.view = ui.view == V_KEY ? V_NEAR : ui.view == V_WIFI || ui.view == V_BACKUP ? V_SETTINGS
+              : ui.view == V_NETS ? V_WIFI : ui.view == V_PASS ? V_NETS : V_LIST;
       memset(ui.pass, 0, sizeof(ui.pass));
       ui.scroll = 0;
       break;
@@ -1759,6 +1879,7 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
     case A_DOWN: ui.scroll += 3; break;
   }
   if (b->act != A_DELETE) ui.armed = false;
+  if (b->act != A_BK_SAVE && b->act != A_BK_RESTORE) ui.confirm = 0;
   if (!keepMsg && b->act != A_KEYCH && b->act != A_KEYDEL) ui.msg[0] = 0;
   (void)d;
   return true;
