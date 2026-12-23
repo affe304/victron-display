@@ -45,6 +45,11 @@ static Pack tr(int st, int err, double vi, double vo, uint32_t off) {
   Pack p; p.put(0, 8, st); p.put(8, 8, err); p.put(16, 16, (uint32_t)lround(vi * 100)); p.put(32, 16, s16(vo, .01)); p.put(48, 32, off); return p;
 }
 // alarms: 9 two-bit fields from bit 72, 1 ok, 2 warning, 3 alarm. io: ATC (58), ATD (60)
+static Pack acc(int st, double v, double a, double acA, double v2 = -1) {  // a shore power charger, AC charger record
+  Pack p; p.put(0, 8, st); p.put(8, 8, 0); p.put(16, 13, (uint32_t)lround(v * 100)); p.put(29, 11, (uint32_t)lround(a * 10));
+  p.put(40, 13, v2 < 0 ? 0x1FFF : (uint32_t)lround(v2 * 100)); p.put(53, 11, v2 < 0 ? 0x7FF : 0);
+  p.put(64, 13, 0x1FFF); p.put(77, 11, 0x7FF); p.put(88, 7, 31 + 40); p.put(95, 9, (uint32_t)lround(acA * 10)); return p;
+}
 static Pack bms(int err, double v, double a, double soc, double t, int warnK = -1, int lvl = 1, int atc = 1, int atd = 1) {
   Pack p; p.put(0, 8, err); p.put(8, 16, 0xFFFF); p.put(24, 16, s16(v, .01)); p.put(40, 16, s16(a, .1));
   p.put(56, 2, 1); p.put(58, 2, atc); p.put(60, 2, atd); p.put(62, 2, 2);
@@ -270,6 +275,22 @@ int main() {
       ui = screen::Ui(); scr::lang = scr::LANG_EN; ui.page = screen::P_SOLAR; page(s, ui, v1, h, "test/out/49-solar-evening.ppm");
       // the solar charger removed while its page is open: back to the overview
       ui.page = screen::P_SOLAR; page(s, ui, v, h, "test/out/50-solar-removed.ppm");
+      // shore power: with the engine's chargers and the sun (three small cards), with the engine only,
+      // and without shore power (its Bluetooth off)
+      std::vector<scr::Dev> va = vs;
+      va.push_back(add("Blue Smart IP22 12/30", vble::REC_AC_CHARGER, acc(4, 14.38, 24.6, 2.9, 14.31)));
+      ui = screen::Ui(); scr::lang = scr::LANG_EN; ui.page = screen::P_HOME; page(s, ui, va, h, "test/out/53-overview-shore-3.ppm");
+      scr::lang = scr::LANG_SV; page(s, ui, va, h, "test/out/53b-overview-shore-3-sv.ppm");
+      ui.night = true; page(s, ui, va, h, "test/out/53c-overview-shore-3-night.ppm"); ui.night = false;
+      std::vector<scr::Dev> v2 = v;
+      v2.push_back(add("Blue Smart IP22 12/30", vble::REC_AC_CHARGER, acc(5, 13.52, 3.1, 0.6)));
+      page(s, ui, v2, h, "test/out/54-overview-shore-2-sv.ppm");
+      std::vector<scr::Dev> v3 = v;
+      v3.push_back(add("Blue Smart IP22 12/30", vble::REC_AC_CHARGER, acc(5, 13.52, 3.1, 0.6), 9 * 60 * 1000));
+      page(s, ui, v3, h, "test/out/55-overview-no-shore-sv.ppm");
+      ui.page = screen::P_MENU; ui.view = screen::V_LIST; page(s, ui, v3, h, "test/out/56-devices-no-shore-sv.ppm");
+      ui.view = screen::V_DEVICE; ui.sel = (int)va.size() - 1; page(s, ui, va, h, "test/out/57-shore-charger-sv.ppm");
+      scr::lang = scr::LANG_EN; page(s, ui, va, h, "test/out/57b-shore-charger.ppm");
       scr::lang = scr::LANG_EN;
     }
     // the update's screen, frame by frame (made into a GIF afterwards): the WiFi, GitHub, the

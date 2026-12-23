@@ -23,6 +23,12 @@ Se "Det här är inte kontrollerat" längst ner.
   servicebatteriet mäter SmartShunten det som en del av Förbrukare. Orion-Tr skickar ingen ström: laddar den
   servicebatteriet räknas den in i antalet i Motor men inte i amperen, och sidan säger att Motor och Förbrukare
   då visar mindre. (Ersätter 1.2.2-1.2.5:s val för Orion-Tr; de läses inte.)
+- **Landström** (1.3.0): landströmsladdare med Instant Readout (Blue Smart IP22/IP65/IP67, Phoenix Smart IP43)
+  får en egen ruta till vänster, **Landström**, med strömmen från första utgången (servicebatteriet), läget och
+  AC-strömmen. Med motor, sol och landström blir rutorna lägre så att alla tre får plats, var och en med sin linje
+  till batteriet. Landströmmen räknas in i Förbrukare. Laddarens Bluetooth är av utan landström: då står "Av ·
+  Ingen landström", utan varning och utan röst. Raden **Laddar** finns även här (Servicebatteri eller Annat
+  batteri). Landström finns ännu inte i Historik. MultiPlus och Quattro (VE.Bus) ingår inte.
 - **Tryck på en ruta** i översikten (1.2.1) för att se dess enheter: Motor visar Orion XS, Batteri SmartShunten och
   batterierna (SuperPack), Sol regulatorerna och Förbrukare Orion-Tr och det övriga. Är det bara en enhet öppnas den
   direkt. Tillbaka går till översikten. Status uppläst: högtalarknappen på SmartShuntens sida. Larmet tystas med

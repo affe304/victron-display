@@ -181,6 +181,13 @@ static bool silent(const Dev& d, Level& lv, char* head, size_t hn, char* line, s
     snprintf(line, ln, "%s", tr("Instant readout is off. Turn it on in VictronConnect."));
     return true;
   }
+  if (d.rt == vble::REC_AC_CHARGER && d.age >= LIVE_MS) {
+    // a shore power charger's Bluetooth is off without shore power: nothing wrong
+    lv = L_INFO;
+    snprintf(head, hn, "%s", tr("No shore power"));
+    snprintf(line, ln, "%s", tr("Its Bluetooth is off without shore power, or it is out of reach."));
+    return true;
+  }
   if (d.age == NEVER) {
     lv = L_BAD;
     snprintf(head, hn, "%s", tr("Not heard"));
@@ -378,6 +385,54 @@ Solar solar(const Dev* d, int n) {
   return o;
 }
 
+Shore shore(const Dev* d, int n) {
+  Shore o;
+  const char* states[4] = {};
+  int ns = 0;
+  for (int i = 0; i < n; i++) {
+    const Dev& x = d[i];
+    if (!shoreCharger(x)) continue;
+    o.units++;
+    char t[96];
+    if (!live(x)) {
+      Level lv;
+      char head[32], line[96];
+      silent(x, lv, head, sizeof(head), line, sizeof(line));
+      if (lv == L_INFO) {  // no shore power: its Bluetooth is off
+        o.offUnits++;
+        continue;
+      }
+      snprintf(t, sizeof(t), "%s: %s", x.name, head);
+      append(o.problem, sizeof(o.problem), t);
+      if (o.level < L_WARN) o.level = L_WARN;
+      continue;
+    }
+    o.liveUnits++;
+    double v, st = 0, err = 0;
+    if (get(x, "/Dc/0/Current", v)) o.amps += v, o.hasA = true;  // the first output: the service battery
+    if (get(x, "/Ac/In/L1/I", v)) o.acA += v, o.hasAc = true;
+    if (get(x, "/ErrorCode", err) && err != 0) {
+      char e[80];
+      chargerError(e, sizeof(e), (int)err);
+      snprintf(t, sizeof(t), "%s: %s", x.name, e);
+      append(o.problem, sizeof(o.problem), t);
+      o.level = L_BAD;
+    }
+    if (get(x, "/State", st)) {
+      if (charging((int)st)) o.charging = true;
+      const char* name = stateText((int)st);
+      bool dup = false;
+      for (int k = 0; k < ns; k++) dup |= !strcmp(states[k], name);
+      if (!dup && ns < 4) states[ns++] = name;
+    }
+  }
+  for (int k = 0; k < ns; k++) {
+    size_t l = strlen(o.state);
+    snprintf(o.state + l, sizeof(o.state) - l, "%s%s", k ? " / " : "", states[k]);
+  }
+  return o;
+}
+
 Charger charger(const Dev& d) {
   Charger c{};
   c.level = L_OK;
@@ -523,5 +578,7 @@ double ttgRounded(double sec) {
 bool engineCharger(const Dev& d) {
   return (d.rt == vble::REC_ORION_XS || d.rt == vble::REC_DCDC) && d.charges == CH_SERVICE;
 }
+
+bool shoreCharger(const Dev& d) { return d.rt == vble::REC_AC_CHARGER && d.charges == CH_SERVICE; }
 
 }  // namespace scr

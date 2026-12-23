@@ -17,8 +17,12 @@ struct Fault { uint8_t prefix, reason, code; };
 Fault fault(const scr::Dev& d) {
   Fault f{0, 0, 0};
   if (d.wrongKey) return {V_WARNING, V_WRONG_KEY, 1};
-  // "not heard" only once it has been heard, so that a start does not list everything
-  if (d.age != scr::NEVER && d.age >= scr::LIVE_MS) return {V_WARNING, V_NOT_HEARD, 2};
+  // "not heard" only once it has been heard, so that a start does not list everything; a shore power
+  // charger goes quiet whenever the boat leaves the shore power, which is no fault
+  if (d.age != scr::NEVER && d.age >= scr::LIVE_MS) {
+    if (d.rt == vble::REC_AC_CHARGER) return f;
+    return {V_WARNING, V_NOT_HEARD, 2};
+  }
   if (!scr::live(d)) return f;
   double e = 0;
   if (d.rt == vble::REC_BMS) {

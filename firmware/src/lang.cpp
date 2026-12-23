@@ -325,6 +325,11 @@ static const char* const SV[][2] = {
     {"Another battery", "Annat batteri"},
     {"It charges another battery, such as the bow thruster's. If it takes from the service battery, the SmartShunt measures it as part of Loads.", "Den laddar ett annat batteri, till exempel bogpropellerns. Tar den från servicebatteriet mäter SmartShunten det som en del av Förbrukare."},
     {"It charges the service battery from the engine, like the Orion XS. It sends no current, so Engine and Loads show less while it charges.", "Den laddar servicebatteriet från motorn, som Orion XS. Den skickar ingen ström, så Motor och Förbrukare visar mindre när den laddar."},
+    {"Shore", "Landström"},
+    {"No shore power", "Ingen landström"},
+    {"Its Bluetooth is off without shore power, or it is out of reach.", "Dess Bluetooth är av utan landström, eller så är den utom räckhåll."},
+    {"Shore charger", "Landströmsladdare"},
+    {"Output 2", "Utgång 2"},
 };
 
 static const char* const FI[][2] = {
@@ -650,6 +655,11 @@ static const char* const FI[][2] = {
     {"Another battery", "Muu akku"},
     {"It charges another battery, such as the bow thruster's. If it takes from the service battery, the SmartShunt measures it as part of Loads.", "Se lataa muuta akkua, esimerkiksi keulapotkurin. Jos se ottaa käyttöakusta, SmartShunt mittaa sen osana Kulutusta."},
     {"It charges the service battery from the engine, like the Orion XS. It sends no current, so Engine and Loads show less while it charges.", "Se lataa käyttöakkua moottorista kuten Orion XS. Se ei lähetä virtaa, joten Moottori ja Kulutus näyttävät vähemmän sen ladatessa."},
+    {"Shore", "Maasähkö"},
+    {"No shore power", "Ei maasähköä"},
+    {"Its Bluetooth is off without shore power, or it is out of reach.", "Sen Bluetooth on pois päältä ilman maasähköä, tai se on kantaman ulkopuolella."},
+    {"Shore charger", "Maasähkölaturi"},
+    {"Output 2", "Lähtö 2"},
 };
 
 template <size_t N>

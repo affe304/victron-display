@@ -31,6 +31,7 @@ GEAR = ('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M
         'M4.9 19.1L7 17M17 7l2.1-2.1"/>')
 WIFI = '<path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1" fill="#000"/>'
 SPEAKER = '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>'
+PLUG = '<path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5"/>'
 LOGO = ('<svg xmlns="http://www.w3.org/2000/svg" width="52" height="52" viewBox="0 0 52 52">'
         '<rect x="4" y="10" width="40" height="34" rx="7" fill="none" stroke="#000" stroke-width="4"/>'
         '<rect x="44" y="20" width="5" height="14" rx="2" fill="#000"/>'
@@ -40,7 +41,7 @@ ICONS = [  # name, (w, h, alpha)
     ("BOLT14", icon(BOLT, 14, cap="butt")), ("SUN14", icon(SUN, 14, cap="butt")), ("BATT14", icon(BATT, 14, cap="butt")),
     ("BULB14", icon(BULB, 14)), ("FLOW15", icon(FLOW, 15)), ("SUN15", icon(SUN, 15)), ("CHART15", icon(CHART, 15)),
     ("MENU15", icon(MENU, 15)), ("UP12", icon(UP, 12, 12, "butt")), ("DOWN12", icon(DOWN, 12, 12, "butt")),
-    ("WIFI14", icon(WIFI, 14)), ("SPEAKER16", icon(SPEAKER, 16)), ("LOGO52", (52, 52, alpha(LOGO, 52, 52))),
+    ("WIFI14", icon(WIFI, 14)), ("SPEAKER16", icon(SPEAKER, 16)), ("PLUG14", icon(PLUG, 14)), ("LOGO52", (52, 52, alpha(LOGO, 52, 52))),
 ]
 
 # The overview's lines between the cards (480 x 268, as in the design). Each one is drawn only in
@@ -50,6 +51,10 @@ PATHS = [  # name, rect x, y, w, h (the gap), the line as SVG, its cubic or stra
     ("ENGINE", (140, 62, 52, 146), "M140 70 C168 70 162 104 192 104", [(140, 70), (168, 70), (162, 104), (192, 104)]),
     ("SOLAR", (140, 62, 52, 146), "M140 198 C168 198 162 170 192 170", [(140, 198), (168, 198), (162, 170), (192, 170)]),
     ("MID", (140, 128, 52, 13), "M140 134 H192", [(140, 134), (157, 134), (175, 134), (192, 134)]),  # one source
+    # three sources (engine, sun, shore power): smaller cards centred at y 46, 134 and 222
+    ("T3A", (140, 38, 52, 194), "M140 46 C168 46 162 100 192 100", [(140, 46), (168, 46), (162, 100), (192, 100)]),
+    ("T3B", (140, 38, 52, 194), "M140 134 H192", [(140, 134), (157, 134), (175, 134), (192, 134)]),
+    ("T3C", (140, 38, 52, 194), "M140 222 C168 222 162 168 192 168", [(140, 222), (168, 222), (162, 168), (192, 168)]),
     ("LOADS", (324, 128, 42, 13), "M324 134 H366", [(324, 134), (338, 134), (352, 134), (366, 134)]),
 ]
 STEPS = 48

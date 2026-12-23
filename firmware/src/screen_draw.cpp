@@ -271,7 +271,7 @@ const char* typeName(uint8_t rt) {
     case vble::REC_ORION_XS: return "Orion XS";
     case vble::REC_DCDC: return tr("DC-DC charger");
     case vble::REC_SOLAR: return tr("Solar charger");
-    case vble::REC_AC_CHARGER: return tr("Charger");
+    case vble::REC_AC_CHARGER: return tr("Shore charger");
     case 0: return tr("Not heard yet");
   }
   return tr("Victron device");
@@ -287,16 +287,17 @@ scr::Level worst(const scr::Dev* d, int n) {
 }
 
 // The overview's cards and their devices: a tap on a card opens them
-enum Group : uint8_t { G_ALL, G_ENGINE, G_SOLAR, G_BATTERY, G_LOADS };
+enum Group : uint8_t { G_ALL, G_ENGINE, G_SOLAR, G_BATTERY, G_LOADS, G_SHORE };
 bool inGroup(const scr::Dev& x, uint8_t g) {
   const uint8_t rt = x.rt;
-  const bool eng = scr::engineCharger(x), sol = rt == vble::REC_SOLAR;
+  const bool eng = scr::engineCharger(x), sol = rt == vble::REC_SOLAR, shore = scr::shoreCharger(x);
   const bool bat = rt == vble::REC_BATTERY_MONITOR || rt == vble::REC_BMS || rt == vble::REC_SMART_LITHIUM;
   switch (g) {
     case G_ENGINE: return eng;
     case G_SOLAR: return sol;
     case G_BATTERY: return bat;
-    case G_LOADS: return !eng && !sol && !bat;  // chargers of another battery, and the rest
+    case G_SHORE: return shore;
+    case G_LOADS: return !eng && !sol && !bat && !shore;  // chargers of another battery, and the rest
     default: return true;
   }
 }
@@ -315,6 +316,7 @@ const char* groupTitle(uint8_t g) {
     case G_SOLAR: return tr("Solar");
     case G_BATTERY: return tr("Battery");
     case G_LOADS: return tr("Loads");
+    case G_SHORE: return tr("Shore");
     default: return tr("Devices");
   }
 }
@@ -353,8 +355,8 @@ constexpr int BAT_X = 192, BAT_Y = 22, BAT_W = 132, BAT_H = 224;
 constexpr int LOAD_X = 366, LOAD_Y = 88, LOAD_W = 104, LOAD_H = 92;
 
 struct FlowNow {
-  bool left = false, two = false;  // a line to the battery on the left; two: from the engine and from the sun
-  bool engOn = false, solOn = false, midOn = false;
+  int left = 0;       // the cards on the left, each with a line to the battery: 1, 2 or 3
+  bool on[3] = {};    // energy flows along each, top to bottom
   bool right = false, loadOn = false;
 } fl;
 bool flowMoving = false;  // a dot runs along some line: pulsing()
@@ -398,17 +400,17 @@ int flowLayer(lgfx::LovyanGFX& g, uint32_t ms, int rects[2][4]) {
     rects[k][0] = f.x, rects[k][1] = f.y, rects[k][2] = f.w, rects[k][3] = f.h;
     k++;
   };
-  if (fl.left && fl.two) {
-    gap(FLOW_ENGINE);
-    lineMask(g, FLOW_ENGINE, fl.engOn ? ACC : EDGE);
-    lineMask(g, FLOW_SOLAR, fl.solOn ? ACC : EDGE);
-    if (fl.engOn) spark(g, FLOW_ENGINE, ms, 1100);
-    if (fl.solOn) spark(g, FLOW_SOLAR, ms + 400, 1500);
-    g.clearClipRect();
-  } else if (fl.left) {
-    gap(FLOW_MID);
-    lineMask(g, FLOW_MID, fl.midOn ? ACC : EDGE);
-    if (fl.midOn) spark(g, FLOW_MID, ms, 1100);
+  // one card in the middle, two above each other, or three smaller ones: each its own line
+  static const Flow* const ONE[1] = {&FLOW_MID};
+  static const Flow* const TWO[2] = {&FLOW_ENGINE, &FLOW_SOLAR};
+  static const Flow* const THREE[3] = {&FLOW_T3A, &FLOW_T3B, &FLOW_T3C};
+  static const uint32_t PERIOD[3] = {1100, 1500, 1300}, OFFSET[3] = {0, 400, 700};
+  if (fl.left >= 1 && fl.left <= 3) {
+    const Flow* const* f = fl.left == 1 ? ONE : fl.left == 2 ? TWO : THREE;
+    gap(*f[0]);
+    for (int i = 0; i < fl.left; i++) lineMask(g, *f[i], fl.on[i] ? ACC : EDGE);
+    for (int i = 0; i < fl.left; i++)
+      if (fl.on[i]) spark(g, *f[i], ms + OFFSET[i], PERIOD[i]);
     g.clearClipRect();
   }
   if (fl.right) {
@@ -420,13 +422,20 @@ int flowLayer(lgfx::LovyanGFX& g, uint32_t ms, int rects[2][4]) {
   return k;
 }
 
-// A card on the left: the engine's chargers or the sun. l2 empty: l1 may take two lines.
-void sourceCard(lgfx::LovyanGFX& g, int y, const Mask& ic, const char* label, const char* num, const char* unit,
+// A card on the left: the engine's chargers, the sun or shore power. l2 empty: l1 may take two lines.
+// h: 108, or 80 when there are three (one line under the figure; a fault before the state).
+void sourceCard(lgfx::LovyanGFX& g, int y, int h, const Mask& ic, const char* label, const char* num, const char* unit,
                 uint32_t ncol, const char* l1, uint32_t c1, const char* l2, uint32_t c2, bool on) {
   const int x = SRC_X, w = SRC_W, tx = x + 12, tw = w - 22;
-  card(g, x, y, w, SRC_H, on ? ACC : EDGE);
+  card(g, x, y, w, h, on ? ACC : EDGE);
   icon(g, ic, tx, y + 9, INK);
   text(g, &fT, tx + 20, y + 16, label, DIM, textdatum_t::middle_left, w - 42);
+  if (h < 100) {
+    figure(g, &fV, tx, y + 52, num, unit, ncol, UNIT, tw, 0, 28.0f / 32);
+    const bool fault = *l2 && c2 != DIM;
+    text(g, &fT, tx, y + 70, fault ? l2 : l1, fault ? c2 : c1, textdatum_t::baseline_left, tw);
+    return;
+  }
   figure(g, &fV, tx, y + 62, num, unit, ncol, UNIT, tw);
   if (*l2) {
     text(g, &fT, tx, y + 83, l1, c1, textdatum_t::baseline_left, tw);
@@ -442,15 +451,24 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
   scr::Shunt sh = scr::shunt(d, n);
   scr::Motor m = scr::motor(d, n);
   scr::Solar so = scr::solar(d, n);
+  scr::Shore ac = scr::shore(d, n);
   fl = FlowNow();
 
-  // ---- left: the Orion XS chargers together while the engine runs, and the sun
-  const bool showEng = m.units > 0 || so.units == 0, showSol = so.units > 0;
-  fl.left = showEng || showSol;
-  fl.two = showEng && showSol;
+  // ---- left: what charges: the DC-DC chargers together while the engine runs, the sun, shore power.
+  // Each only when there is one (the engine also when there is nothing else, to say how to add it).
+  const bool showEng = m.units > 0 || (so.units == 0 && ac.units == 0), showSol = so.units > 0, showAc = ac.units > 0;
+  fl.left = showEng + showSol + showAc;
+  int slot = 0;
+  auto place = [&](int& y, int& h) {  // the next card's place
+    static const int Y1[1] = {MID_Y}, Y2[2] = {ENG_Y, SOL_Y}, Y3[3] = {6, 94, 182};
+    h = fl.left == 3 ? 80 : SRC_H;
+    y = fl.left == 1 ? Y1[0] : fl.left == 2 ? Y2[slot] : Y3[slot];
+    return slot++;
+  };
   if (showEng) {
     const char* unit = "A";
     uint32_t ncol = INK, c2 = DIM;
+    bool engOn = false;
     l1[0] = l2[0] = 0;
     if (!m.units) {
       snprintf(t, sizeof(t), "–"), unit = "", ncol = FAINT;
@@ -468,7 +486,7 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
       if (m.hasA) amps(t, sizeof(t), m.amps);
       else snprintf(t, sizeof(t), "–");
       ncol = m.charging ? INK : FAINT;
-      fl.engOn = m.charging && ((m.hasA && m.amps > 0.05) || m.blindCharging);
+      engOn = m.charging && ((m.hasA && m.amps > 0.05) || m.blindCharging);
       if (m.units > 1) snprintf(l1, sizeof(l1), tr("%d units · %s"), m.units, *m.state ? m.state : "–");
       else snprintf(l1, sizeof(l1), "%s", *m.state ? m.state : "–");
       if (*m.problem) {
@@ -483,12 +501,15 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
         snprintf(l2 + l, sizeof(l2) - l, " A");
       }
     }
-    sourceCard(g, fl.two ? ENG_Y : MID_Y, ICON_BOLT14, tr("Engine"), t, unit, ncol, l1, DIM, l2, c2, fl.engOn);
-    if (m.units) reg(SRC_X, fl.two ? ENG_Y : MID_Y, SRC_W, SRC_H, A_GROUP, G_ENGINE, true);
+    int y, h, k = place(y, h);
+    fl.on[k] = engOn;
+    sourceCard(g, y, h, ICON_BOLT14, tr("Engine"), t, unit, ncol, l1, DIM, l2, c2, engOn);
+    if (m.units) reg(SRC_X, y, SRC_W, h, A_GROUP, G_ENGINE, true);
   }
   if (showSol) {
     const char* unit = "W";
     uint32_t ncol = INK, c2 = DIM;
+    bool solOn = false;
     l1[0] = l2[0] = 0;
     if (!so.liveUnits) {
       snprintf(t, sizeof(t), "–"), unit = "", ncol = FAINT;
@@ -497,7 +518,7 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
       if (so.hasW) scr::fmt(t, sizeof(t), true, so.watts, 0, "");
       else snprintf(t, sizeof(t), "–");
       ncol = so.hasW && so.watts >= 1 ? INK : FAINT;
-      fl.solOn = so.hasA && so.amps > 0.05;
+      solOn = so.hasA && so.amps > 0.05;
       if (so.hasA) {
         amps(u, sizeof(u), so.amps);
         snprintf(l1, sizeof(l1), "%s A · %s", u, *so.state ? so.state : "–");
@@ -506,10 +527,40 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
       }
       if (*so.problem) snprintf(l2, sizeof(l2), "%s", so.problem), c2 = levelColor(so.level);
     }
-    sourceCard(g, fl.two ? SOL_Y : MID_Y, ICON_SUN14, tr("Solar"), t, unit, ncol, l1, DIM, l2, c2, fl.solOn);
-    reg(SRC_X, fl.two ? SOL_Y : MID_Y, SRC_W, SRC_H, A_GROUP, G_SOLAR, true);
+    int y, h, k = place(y, h);
+    fl.on[k] = solOn;
+    sourceCard(g, y, h, ICON_SUN14, tr("Solar"), t, unit, ncol, l1, DIM, l2, c2, solOn);
+    reg(SRC_X, y, SRC_W, h, A_GROUP, G_SOLAR, true);
   }
-  fl.midOn = !fl.two && (fl.engOn || fl.solOn);
+  if (showAc) {  // shore power: the chargers' first output, to the service battery
+    const char* unit = "A";
+    uint32_t ncol = INK, c2 = DIM;
+    l1[0] = l2[0] = 0;
+    bool acOn = false;
+    if (!ac.liveUnits && ac.offUnits == ac.units) {  // its Bluetooth is off without shore power
+      snprintf(t, sizeof(t), "%s", tr("Off")), unit = "", ncol = FAINT;
+      snprintf(l1, sizeof(l1), "%s", tr("No shore power"));
+    } else if (!ac.liveUnits) {
+      snprintf(t, sizeof(t), "–"), unit = "", ncol = FAINT;
+      snprintf(l1, sizeof(l1), "%s", *ac.problem ? ac.problem : tr("Not heard"));
+    } else {
+      if (ac.hasA) amps(t, sizeof(t), ac.amps);
+      else snprintf(t, sizeof(t), "–");
+      ncol = ac.charging ? INK : FAINT;
+      acOn = ac.charging && ac.hasA && ac.amps > 0.05;
+      snprintf(l1, sizeof(l1), "%s", *ac.state ? ac.state : "–");
+      if (*ac.problem) {
+        snprintf(l2, sizeof(l2), "%s", ac.problem), c2 = levelColor(ac.level);
+      } else if (ac.hasAc) {  // what it takes from the shore
+        amps(u, sizeof(u), ac.acA);
+        snprintf(l2, sizeof(l2), "AC %s A", u);
+      }
+    }
+    int y, h, k = place(y, h);
+    fl.on[k] = acOn;
+    sourceCard(g, y, h, ICON_PLUG14, tr("Shore"), t, unit, ncol, l1, DIM, l2, c2, acOn);
+    reg(SRC_X, y, SRC_W, h, A_GROUP, G_SHORE, true);
+  }
 
   // ---- the middle: the battery bank from the SmartShunt, filled to its state of charge
   const int bx = BAT_X + 12, br = BAT_X + BAT_W - 12, bw = br - bx;
@@ -592,8 +643,10 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
     bool known = sh.hasA;
     if (m.units && !m.liveUnits) known = false;
     if (so.units && !so.liveUnits) known = false;
+    if (ac.units && !ac.liveUnits && ac.offUnits < ac.units) known = false;  // off without shore power is 0
     double eng = m.liveUnits && !m.engineOff && m.hasA ? m.amps : 0, sol = so.liveUnits && so.hasA ? so.amps : 0;
-    double la = eng + sol - sh.amps;
+    double sp = ac.liveUnits && ac.hasA ? ac.amps : 0;
+    double la = eng + sol + sp - sh.amps;
     if (la < -0.5) known = false;
     if (la < 0) la = 0;
     fl.loadOn = known && la > 0.3;
@@ -616,7 +669,7 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
 
   int rects[2][4];
   flowLayer(g, ms, rects);
-  flowMoving = fl.engOn || fl.solOn || fl.loadOn;
+  flowMoving = fl.on[0] || fl.on[1] || fl.on[2] || fl.loadOn;
 
   // the low state of charge alarm, until a tap silences it
   if (banner) {
@@ -1051,6 +1104,14 @@ int cells(const scr::Dev& x, const scr::Summary& s, Cell* out) {
       add("Input", "/Dc/In/V", 2, "V");
       add("Output", "/Dc/0/Voltage", 2, "V");
       break;
+    case vble::REC_AC_CHARGER:
+      put("State", s.head, sc);
+      add("Voltage", "/Dc/0/Voltage", 2, "V");
+      add("Current", "/Dc/0/Current", 1, "A");
+      add("AC current", "/Ac/In/L1/I", 1, "A");
+      add("Temperature", "/Dc/0/Temperature", 0, "°C");
+      add("Output 2", "/Dc/1/Voltage", 2, "V");
+      break;
     case vble::REC_SOLAR:
       put("State", s.head, sc);
       add("PV power", "/Yield/Power", 0, "W");
@@ -1145,7 +1206,7 @@ void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info
                 ? "It charges another battery, such as the bow thruster's. If it takes from the service battery, the SmartShunt measures it as part of Loads."
                 : "It charges the service battery from the engine, like the Orion XS. It sends no current, so Engine and Loads show less while it charges."),
          DIM, W - 24, 15);
-  } else if (x.rt == vble::REC_ORION_XS) {
+  } else if (x.rt == vble::REC_ORION_XS || x.rt == vble::REC_AC_CHARGER) {
     chargesRow(g, x, y);
   } else if (x.rt == vble::REC_BATTERY_MONITOR) {
     // the overview says the battery is idle while the current, either way, is below this; and a

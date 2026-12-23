@@ -77,6 +77,19 @@ struct Solar {
 };
 Solar solar(const Dev* d, int n);
 
+// All shore power chargers that charge the service battery (Blue Smart IP22, IP65, IP67, Phoenix
+// Smart IP43), together: their first output, which is the service battery's
+struct Shore {
+  int units = 0, liveUnits = 0, offUnits = 0;  // off: not heard, as without shore power
+  bool charging = false;
+  bool hasA = false, hasAc = false;
+  double amps = 0, acA = 0;  // to the battery, and from the shore
+  char state[48] = "";
+  char problem[96] = "";
+  Level level = L_OK;
+};
+Shore shore(const Dev* d, int n);
+
 // One charger on the Laddare page
 struct Charger {
   Level level;
@@ -134,5 +147,7 @@ Summary summary(const Dev& d);
 // charges another battery (a bow thruster's, the starter battery).
 enum Charges : uint8_t { CH_SERVICE, CH_OTHER };
 bool engineCharger(const Dev& d);
+// The same for shore power chargers: the service battery, part of Shore on the overview, unless set otherwise
+bool shoreCharger(const Dev& d);
 
 }  // namespace scr
