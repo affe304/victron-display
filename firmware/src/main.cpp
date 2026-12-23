@@ -1285,7 +1285,7 @@ static void updProgress(uint8_t step, int done, int total, const char* version) 
   char t[96];
   switch (step) {
     case 0: screen::updateStep(scr::tr("Connecting to the WiFi …"), -1); break;
-    case 1: screen::updateStep(scr::tr("Asking GitHub …"), -1); break;
+    case 1: screen::updateStep(scr::tr("Looking online …"), -1); break;
     case 2: {
       int pct = total > 0 ? (int)(done * 100LL / total) : 0;
       snprintf(t, sizeof(t), scr::tr("Downloading %s · %d %%"), version, pct);
@@ -1312,7 +1312,7 @@ void setup() {
   screen::begin(prefs.getUChar("bright", 70), prefs.getBool("flip", false), prefs.getBool("voice", true),
                 prefs.getUChar("volume", 70), prefs.getBool("night", false), prefs.getUChar("sleep", 5),
                 prefs.getUChar("idle", 10), alarmSoc = prefs.getUChar("alarmsoc", 20));
-  screen::message(scr::tr("Starting"));
+  screen::message(scr::tr("Starting"), 0.15f);
   historyBegin();
   TRACE("screen ok\n");
   voiceBegin();
@@ -1364,6 +1364,7 @@ void setup() {
   TRACE("ble init\n");
   bleUp = true;
   startScan();
+  screen::message(scr::tr("Bluetooth on, listening for devices …"), 0.85f);
   if (n2kOn) startN2k();
   TRACE("setup done\n");
   Serial.printf("\nVictron Display %s, %u devices\n", FW_VERSION, (unsigned)devices.size());

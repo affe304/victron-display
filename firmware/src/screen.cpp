@@ -173,13 +173,13 @@ void begin(uint8_t bright, bool flip, bool voice, uint8_t volume, bool night, ui
   if (useFrame) shown = (uint16_t*)heap_caps_malloc((size_t)W * H * 2, MALLOC_CAP_SPIRAM);
 }
 
-void message(const char* line) {
+void message(const char* line, float progress) {
   if (useFrame) {
-    splash(frame, line, ui.night);
+    splash(frame, line, ui.night, progress);
     shownOk = false;
     send();
   } else {
-    splash(lcd, line, ui.night);
+    splash(lcd, line, ui.night, progress);
   }
 }
 
@@ -251,21 +251,23 @@ void service(const scr::Dev* d, int n, Info& in, const Actions& a) {
     }
     return;
   }
-  // between the full pictures: only the pulsing "Engine charging", about 16 times a second
+  // between the full pictures: only the running dots on the overview's lines, about 16 times a second
   if (pulsing() && now - lastPulse >= 60) {
     lastPulse = now;
-    int px, py, pw, ph;
+    int r[2][4];
     if (useFrame) {
-      drawPulse(frame, now, px, py, pw, ph);
-      lcd.setClipRect(px, py, pw, ph);
-      frame.pushSprite(0, 0);
-      lcd.clearClipRect();
+      int k = drawPulse(frame, now, r);
       uint16_t* f = (uint16_t*)frame.getBuffer();
-      if (shown && f && py >= 0 && py + ph <= H)  // the panel shows these rows of the frame now
-        memcpy(shown + (size_t)py * W, f + (size_t)py * W, (size_t)ph * W * 2);
+      for (int i = 0; i < k; i++) {
+        lcd.setClipRect(r[i][0], r[i][1], r[i][2], r[i][3]);
+        frame.pushSprite(0, 0);
+        lcd.clearClipRect();
+        if (shown && f && r[i][1] >= 0 && r[i][1] + r[i][3] <= H)  // the panel shows these rows of the frame now
+          memcpy(shown + (size_t)r[i][1] * W, f + (size_t)r[i][1] * W, (size_t)r[i][3] * W * 2);
+      }
     } else {
       lcd.startWrite();
-      drawPulse(lcd, now, px, py, pw, ph);
+      drawPulse(lcd, now, r);
       lcd.endWrite();
     }
   }

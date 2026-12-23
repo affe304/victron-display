@@ -263,7 +263,7 @@ int main() {
         for (uint32_t ms = 0; ms < 5600; ms += 40, k++) {
           float p = -1;
           if (ms < 900) snprintf(line, sizeof(line), "%s", scr::tr("Connecting to the WiFi …"));
-          else if (ms < 1800) snprintf(line, sizeof(line), "%s", scr::tr("Asking GitHub …"));
+          else if (ms < 1800) snprintf(line, sizeof(line), "%s", scr::tr("Looking online …"));
           else if (ms < 4800) {
             p = (ms - 1800) / 3000.0f;
             snprintf(line, sizeof(line), scr::tr("Downloading %s · %d %%"), "1.0.14", (int)(p * 100));
@@ -278,18 +278,29 @@ int main() {
       scr::lang = scr::LANG_EN;
       screen::updateScreen(f, false, scr::tr("Installing update"), "Downloading 1.0.14 · 42 %", scr::tr("Do not switch off."), 0.42f, 700);
       save(f, "test/out/90-update.ppm");
+      screen::updateScreen(f, true, scr::tr("Installing update"), "Downloading 1.0.14 · 42 %", scr::tr("Do not switch off."), 0.42f, 700);
+      save(f, "test/out/90b-update-night.ppm");
+      screen::splash(f, scr::tr("Starting"), false, 0.15f);
+      save(f, "test/out/91-start.ppm");
+      scr::lang = scr::LANG_FI;
+      screen::splash(f, scr::tr("Bluetooth on, listening for devices …"), false, 0.85f);
+      save(f, "test/out/91b-start-fi.ppm");
+      scr::lang = scr::LANG_SV;
+      screen::splash(f, scr::tr("Bluetooth on, listening for devices …"), true, 0.85f);
+      save(f, "test/out/91c-start-night-sv.ppm");
+      scr::lang = scr::LANG_EN;
     }
     // a finger on a button, a tab, a row: how it looks while pressed (day and night)
     {
       screen::Info pi = in; pi.socAlarm = false;
       struct P { screen::Page page; screen::View view; int x, y; bool night; const char* f; } ps[] = {
           {screen::P_HOME, screen::V_LIST, 400, 294, false, "test/out/80-pressed-tab.ppm"},
-          {screen::P_MENU, screen::V_LIST, 300, 26, false, "test/out/81-pressed-add.ppm"},
+          {screen::P_MENU, screen::V_LIST, 345, 26, false, "test/out/81-pressed-add.ppm"},
           {screen::P_MENU, screen::V_LIST, 200, 100, false, "test/out/82-pressed-row.ppm"},
           {screen::P_MENU, screen::V_SETTINGS, 300, 160, false, "test/out/83-pressed-soft.ppm"},
-          {screen::P_HOME, screen::V_LIST, 100, 140, false, "test/out/84-pressed-soc.ppm"},
+          {screen::P_HOME, screen::V_LIST, 258, 140, false, "test/out/84-pressed-soc.ppm"},
           {screen::P_MENU, screen::V_SETTINGS, 300, 160, true, "test/out/85-pressed-soft-night.ppm"},
-          {screen::P_MENU, screen::V_LIST, 300, 26, true, "test/out/86-pressed-add-night.ppm"},
+          {screen::P_MENU, screen::V_LIST, 345, 26, true, "test/out/86-pressed-add-night.ppm"},
           {screen::P_HOME, screen::V_LIST, 240, 294, true, "test/out/87-pressed-tab-night.ppm"},
       };
       for (auto& q : ps) {
@@ -371,6 +382,42 @@ int main() {
           printf("  (%s: the panel %s the picture after sending only the changes)\n", pn[p], same ? "equals" : "DIFFERS FROM");
         }
       }
+      // the running dots, drawn alone between pages, give the same picture as the whole page at that time
+      {
+        LGFX_Sprite a(&s), b(&s);
+        a.setColorDepth(16), b.setColorDepth(16);
+        a.createSprite(screen::W, screen::H), b.createSprite(screen::W, screen::H);
+        screen::Ui u2; u2.page = screen::P_HOME;
+        bool same = true;
+        int moving = 0;
+        for (uint32_t t = 30000; t < 250000; t += 7000) {
+          std::vector<scr::Dev> x = at(t);
+          screen::draw(b, u2, x.data(), x.size(), dm, t);
+          if (!screen::pulsing()) continue;
+          moving++;
+          for (uint32_t k = 1; k <= 5; k++) {
+            int r[2][4];
+            screen::drawPulse(b, t + k * 137, r);
+            screen::draw(a, u2, x.data(), x.size(), dm, t + k * 137);
+            same &= !memcmp(a.getBuffer(), b.getBuffer(), screen::W * screen::H * 2);
+          }
+        }
+        printf("  (running dots: %d moments with flow, the dots alone %s the whole page)\n", moving,
+               same ? "equal" : "DIFFER FROM");
+      }
+      ui.page = screen::P_HOME; ui.view = screen::V_LIST;
+      std::vector<scr::Dev> d4 = at(120000);
+      ui.night = true; page(s, ui, d4, dm, "test/out/69a-demo-engine-night.ppm");
+      ui.page = screen::P_SOLAR; page(s, ui, d4, dm, "test/out/69b-demo-solar-night.ppm");
+      ui.page = screen::P_MENU; ui.view = screen::V_SETTINGS; page(s, ui, d4, dm, "test/out/69c-demo-settings-night.ppm");
+      ui.night = false; ui.page = screen::P_HOME; ui.view = screen::V_LIST;
+      scr::lang = scr::LANG_FI; page(s, ui, d4, dm, "test/out/69d-demo-engine-fi.ppm");
+      ui.page = screen::P_HIST; page(s, ui, d4, dm, "test/out/69e-demo-history-fi.ppm");
+      ui.page = screen::P_MENU; ui.view = screen::V_DEVICE; ui.sel = 1; page(s, ui, d4, dm, "test/out/69f-demo-xs-fi.ppm");
+      scr::lang = scr::LANG_SV; ui.page = screen::P_HOME; ui.view = screen::V_LIST; page(s, ui, d4, dm, "test/out/69g-demo-engine-sv.ppm");
+      ui.page = screen::P_MENU; ui.view = screen::V_DEVICE; ui.sel = 8; page(s, ui, d4, dm, "test/out/69h-demo-mppt-sv.ppm");
+      ui.sel = 3; page(s, ui, d4, dm, "test/out/69i-demo-orion-tr-sv.ppm");
+      scr::lang = scr::LANG_EN;
       ui.page = screen::P_HIST; ui.view = screen::V_LIST;
       const char* qn[5] = {"soc", "v", "a", "engine", "solar"};
       char f[64];

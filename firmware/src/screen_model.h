@@ -92,6 +92,8 @@ struct Shunt {
   double volts = 0, amps = 0;
   bool hasTtg = false;              // time to go while discharging, in seconds
   double ttg = 0;
+  bool hasAh = false;               // consumed since full, negative
+  double ah = 0;
   bool hasStarter = false;          // the aux input, when it is set to the starter battery
   double starterV = 0;
   Level level = L_OK;

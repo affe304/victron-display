@@ -114,11 +114,13 @@ struct Ui {
 void loadFonts();
 // ms: the time, for the pulsing "Engine charging"
 void draw(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in, uint32_t ms = 0);
-// While the engine charges, the overview's "Engine charging" pulses. pulsing() says whether it
-// does on the page drawn last; drawPulse() redraws only that small part and gives its place.
+// While energy flows on the overview, a dot runs along each line that carries it. pulsing() says
+// whether one does on the page drawn last; drawPulse() draws only the gaps between the cards again,
+// for time ms, and gives where they are (x, y, w, h each) so only they need sending. Gives how many.
 bool pulsing();
-void drawPulse(lgfx::LovyanGFX& g, uint32_t ms, int& x, int& y, int& w, int& h);
-void splash(lgfx::LovyanGFX& g, const char* line, bool night);
+int drawPulse(lgfx::LovyanGFX& g, uint32_t ms, int rects[2][4]);
+// The start screen: a bar filled to progress (0..1, below 0: empty) and what it is doing
+void splash(lgfx::LovyanGFX& g, const char* line, bool night, float progress = -1);
 // The update's own screen: a turning ring of dots, the title, a bar, the step it is on and a note.
 // progress 0..1, or below 0 while not known (the bar then has a piece going back and forth).
 // updateAnim() draws only the moving parts again, for time ms, and gives where they are

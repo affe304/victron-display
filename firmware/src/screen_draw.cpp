@@ -4,8 +4,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "fonts.h"
 #include "demo.h"
+#include "fonts.h"
+#include "icons.h"
 
 namespace screen {
 namespace {
@@ -13,28 +14,57 @@ namespace {
 using lgfx::textdatum_t;
 using scr::tr;
 
-// Nordic and plain: a warm paper white, one blue, thin lines instead of boxes. Night: the same, dark.
-struct Theme { uint32_t bg, line, ink, dim, acc, accInk, accSoft, ok, warn, bad, key, sun; };
-constexpr Theme DAY{0xF4F2EDU, 0xD9D5CBU, 0x1B2328U, 0x6B747AU, 0x1D4F91U, 0xFFFFFFU, 0xE2E9F2U,
-                    0x2F7D53U, 0xB26A00U, 0xC23B2EU, 0xE7E3DBU, 0xC99A1EU};
-constexpr Theme NIGHT{0x0D1317U, 0x27323AU, 0xE6EBEEU, 0x8A969DU, 0x86ADDBU, 0x0D1317U, 0x1B2B3CU,
-                      0x6FBF91U, 0xE2A65BU, 0xEE7B6FU, 0x1F2930U, 0xE6C35CU};
+// The look of the design (7b and 7c on the design canvas): a warm grey page, white cards with thin
+// blue-grey edges, and one blue for what is on and for where the energy flows. Night: the same, dark.
+struct Theme {
+  uint32_t bg, card, edge, acc, accInk, ink, dim, unit, faint, off, fill, fillUnit, fillLine, chg, dis, ok, warn,
+      bad, badEdge, sun, sunSoft, grid, accSoft, okSoft, spark;
+};
+constexpr Theme DAY{
+    0xE6E5E0U, 0xFFFFFFU, 0xB9C3CEU, 0x3B78C2U, 0xFFFFFFU,  // page, card, edge, blue, on blue
+    0x1C2126U, 0x4A535CU, 0x727A82U, 0x6B737BU, 0xB0B7BEU,  // ink, labels, units, faint figures, not available
+    0xA3C3E8U, 0x3F5064U, 0x6F95C4U,                        // the battery's fill, units and line on it
+    0x12401FU, 0x4A2600U,                                   // charging, discharging
+    0x2B8A57U, 0xC77D14U, 0xA3281AU, 0xD8A39CU,             // ok, warning, fault, Delete's edge
+    0xC98A10U, 0xF7E3B5U, 0xE5E8EBU, 0xDCE8F6U, 0xDDF0E3U,  // sun, its area, grid, blue area, engine shade
+    0xFFFFFFU};                                             // the dot running along a line
+constexpr Theme NIGHT{
+    0x0E1316U, 0x182025U, 0x34414BU, 0x6FA3E0U, 0x0E1316U,
+    0xE4E9ECU, 0x9AA6AEU, 0x7F8B93U, 0x7F8B93U, 0x4A5660U,
+    0x24415FU, 0xA9BDD4U, 0x3E6893U,
+    0x8FD8A8U, 0xF0B46EU,
+    0x5DBE86U, 0xE6A040U, 0xEE7B6FU, 0x7A3A33U,
+    0xE3AE3FU, 0x3E3319U, 0x253039U, 0x1D3046U, 0x1B3326U,
+    0xE4E9ECU};
 const Theme* th = &DAY;
 #define BG (th->bg)
-#define LINE (th->line)
-#define INK (th->ink)
-#define DIM (th->dim)
+#define CARD (th->card)
+#define EDGE (th->edge)
 #define ACC (th->acc)
 #define ACC_INK (th->accInk)
-#define ACC_SOFT (th->accSoft)
+#define INK (th->ink)
+#define DIM (th->dim)
+#define UNIT (th->unit)
+#define FAINT (th->faint)
+#define OFF (th->off)
+#define FILL (th->fill)
+#define FILL_UNIT (th->fillUnit)
+#define FILL_LINE (th->fillLine)
+#define CHG (th->chg)
+#define DIS (th->dis)
 #define OK (th->ok)
 #define WARN (th->warn)
 #define BAD (th->bad)
-#define KEY (th->key)
-#define SUN (th->sun)  // the solar graph
+#define BAD_EDGE (th->badEdge)
+#define SUN (th->sun)
+#define SUN_SOFT (th->sunSoft)
+#define GRID (th->grid)
+#define ACC_SOFT (th->accSoft)
+#define OK_SOFT (th->okSoft)
+#define SPARK (th->spark)
 
-lgfx::PointerWrapper wS, wM, wL, wH;
-lgfx::VLWfont fS, fM, fL, fH;
+lgfx::PointerWrapper wT, wTB, wS, wSM, wSB, wH2, wR, wM, wL, wV, wB, wX;
+lgfx::VLWfont fT, fTB, fS, fSM, fSB, fH2, fR, fM, fL, fV, fB, fX;
 
 // ------------------------------------------------------------- buttons ----
 // Every page registers its buttons while it is drawn; press() looks them up.
@@ -43,11 +73,12 @@ enum Act : uint8_t {
   A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_ALARM_DN, A_ALARM_UP, A_HIST_Q, A_HIST_RANGE, A_SOLAR_GRAPH, A_DEMO, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
   A_KBDEL, A_KBSHIFT, A_KBSYM, A_KBOK, A_UPD_CHECK, A_UPD_INSTALL, A_BACK, A_ADD, A_DEV, A_NEAR, A_KEYCH, A_KEYDEL, A_KEYOK, A_DELETE, A_UP, A_DOWN
 };
-struct Btn { int16_t x, y, w, h; Act act; int16_t arg; };
-Btn btns[48];
+struct Btn { int16_t x, y, w, h; Act act; int16_t arg; bool round; };  // round: a card of its own, as wide
+Btn btns[56];
 int nb = 0;
-void reg(int x, int y, int w, int h, Act a, int arg = 0) {
-  if (nb < (int)(sizeof(btns) / sizeof(btns[0]))) btns[nb++] = {(int16_t)x, (int16_t)y, (int16_t)w, (int16_t)h, a, (int16_t)arg};
+void reg(int x, int y, int w, int h, Act a, int arg = 0, bool round = false) {
+  if (nb < (int)(sizeof(btns) / sizeof(btns[0])))
+    btns[nb++] = {(int16_t)x, (int16_t)y, (int16_t)w, (int16_t)h, a, (int16_t)arg, round};
 }
 
 uint32_t levelColor(scr::Level l, uint32_t ok) {
@@ -85,20 +116,9 @@ void text(lgfx::LovyanGFX& g, const lgfx::IFont* f, int x, int y, const char* s,
   g.drawString(buf, x, y);
 }
 
-// A small label in capitals, as above a figure
-int label(lgfx::LovyanGFX& g, int x, int y, const char* s, uint32_t col = 0xFFFFFFFFU,
-          textdatum_t datum = textdatum_t::top_left) {
-  char u[64];
-  size_t k = 0;
-  for (const char* p = s; *p && k < sizeof(u) - 3; p++) {
-    unsigned char c = *p;
-    if (c >= 'a' && c <= 'z') u[k++] = c - 32;
-    else if (c == 0xC3 && (p[1] == '\xA5' || p[1] == '\xA4' || p[1] == '\xB6')) u[k++] = c, u[k++] = p[1] - 32, p++;  // å ä ö
-    else u[k++] = c;
-  }
-  u[k] = 0;
-  text(g, &fS, x, y, u, col == 0xFFFFFFFFU ? DIM : col, datum);
-  return g.textWidth(u);
+int width(lgfx::LovyanGFX& g, const lgfx::IFont* f, const char* s) {
+  g.setFont(f);
+  return g.textWidth(s);
 }
 
 uint32_t mix(uint32_t a, uint32_t b, float t) {  // a to b, t 0..1
@@ -106,38 +126,142 @@ uint32_t mix(uint32_t a, uint32_t b, float t) {  // a to b, t 0..1
   return ch(16) | ch(8) | ch(0);
 }
 
-int width(lgfx::LovyanGFX& g, const lgfx::IFont* f, const char* s) {
-  g.setFont(f);
-  return g.textWidth(s);
+// One or two lines on baselines y and y + lineH, broken at the last space where the first fits
+void wrap(lgfx::LovyanGFX& g, const lgfx::IFont* f, int x, int y, const char* s, uint32_t col, int maxW, int lineH) {
+  if (width(g, f, s) <= maxW) {
+    text(g, f, x, y, s, col, textdatum_t::baseline_left);
+    return;
+  }
+  char a[160];
+  snprintf(a, sizeof(a), "%s", s);
+  // not before a unit or a sign that belongs to the figure before it ("20 %", "4,2 A")
+  auto unitNext = [&](int i) {
+    static const char* const U[] = {"%", "A", "V", "W", "Ah", "Wh", "kWh", "°C", "s", "min", "h", "dBm", "→", "->"};
+    const char* p = a + i + 1;
+    size_t l = strcspn(p, " ");
+    for (const char* u : U)
+      if (strlen(u) == l && !strncmp(p, u, l)) return true;
+    return false;
+  };
+  int cut = -1;
+  for (int i = 0; a[i]; i++)
+    if (a[i] == ' ' && !unitNext(i)) {
+      a[i] = 0;
+      if (g.textWidth(a) <= maxW) cut = i;
+      a[i] = ' ';
+    }
+  if (cut < 0) {
+    text(g, f, x, y, s, col, textdatum_t::baseline_left, maxW);
+    return;
+  }
+  a[cut] = 0;
+  text(g, f, x, y, a, col, textdatum_t::baseline_left, maxW);
+  text(g, f, x, y + lineH, a + cut + 1, col, textdatum_t::baseline_left, maxW);
 }
 
-enum Style : uint8_t { B_SOFT, B_MAIN, B_QUIET, B_DANGER };
+// An icon from icons.h in col, blended with what is under it
+void icon(lgfx::LovyanGFX& g, const Mask& m, int x, int y, uint32_t col) {
+  for (int r = 0; r < m.h; r++)
+    for (int c = 0; c < m.w; c++) {
+      uint8_t a = m.a[r * m.w + c];
+      if (a > 250) g.drawPixel(x + c, y + r, col);
+      else if (a > 6) g.fillRectAlpha(x + c, y + r, 1, 1, a, col);
+    }
+}
+
+// A card with round corners and an edge 1.5 px wide, as in the design: a whole pixel and a half one
+void card(lgfx::LovyanGFX& g, int x, int y, int w, int h, uint32_t edge, uint32_t fill, int r = 6) {
+  if (edge == fill) {
+    g.fillSmoothRoundRect(x, y, w, h, r, fill);
+    return;
+  }
+  g.fillSmoothRoundRect(x, y, w, h, r, edge);
+  g.fillSmoothRoundRect(x + 1, y + 1, w - 2, h - 2, r - 1, mix(edge, fill, 0.5f));
+  g.fillSmoothRoundRect(x + 2, y + 2, w - 4, h - 4, r - 2, fill);
+}
+void card(lgfx::LovyanGFX& g, int x, int y, int w, int h, uint32_t edge) { card(g, x, y, w, h, edge, CARD); }
+
+// A figure with its unit after it in the same font, the unit in its own colour, standing on
+// baseline y; narrowed to maxW if it is wider. align: 0 left of x, 1 centred on it, 2 right of it.
+int figure(lgfx::LovyanGFX& g, const lgfx::IFont* f, int x, int y, const char* num, const char* unit, uint32_t col,
+           uint32_t ucol, int maxW, int align = 0, float size = 1) {
+  int wn = width(g, f, num), wu = *unit ? width(g, f, unit) : 0;
+  float k = size;
+  if ((wn + wu) * k > maxW) k = (float)maxW / (wn + wu);
+  if (k < 0.55f) k = 0.55f;
+  int tw = (int)lroundf((wn + wu) * k), x0 = align == 0 ? x : align == 1 ? x - tw / 2 : x - tw;
+  g.setTextSize(k);
+  text(g, f, x0, y, num, col, textdatum_t::baseline_left);
+  if (*unit) text(g, f, x0 + (int)lroundf(wn * k), y, unit, ucol, textdatum_t::baseline_left);
+  g.setTextSize(1);
+  return tw;
+}
+
+// Pieces of text one after the other in their own colours, as "12,96V · −9,4A"
+struct Piece { const char* s; uint32_t c; };
+void pieces(lgfx::LovyanGFX& g, const lgfx::IFont* f, int x, int y, const Piece* p, int n, int align = 0) {
+  int tw = 0;
+  for (int i = 0; i < n; i++) tw += width(g, f, p[i].s);
+  int cx = align == 0 ? x : align == 1 ? x - tw / 2 : x - tw;
+  for (int i = 0; i < n; i++) {
+    text(g, f, cx, y, p[i].s, p[i].c, textdatum_t::baseline_left);
+    cx += width(g, f, p[i].s);
+  }
+}
+
+enum Style : uint8_t { B_SOFT, B_MAIN, B_QUIET, B_DANGER, B_ALERT, B_ACC };
 void button(lgfx::LovyanGFX& g, int x, int y, int w, int h, const char* lbl, Act a, int arg = 0, Style st = B_SOFT,
             const lgfx::IFont* f = nullptr, bool on = true) {
-  uint32_t fill = st == B_MAIN ? ACC : st == B_QUIET ? BG : KEY, col = st == B_MAIN ? ACC_INK : INK;
-  if (st == B_DANGER) fill = BG, col = BAD;
-  if (!on) fill = BG, col = LINE;
-  g.fillRoundRect(x, y, w, h, 10, fill);
-  if (st == B_DANGER || st == B_QUIET || !on) g.drawRoundRect(x, y, w, h, 10, st == B_DANGER && on ? BAD : LINE);
-  text(g, f ? f : &fM, x + w / 2, y + h / 2 + 1, lbl, col, textdatum_t::middle_center, w - 6);
-  if (on) reg(x, y, w, h, a, arg);
+  uint32_t edge = EDGE, fill = CARD, col = INK;
+  switch (st) {
+    case B_MAIN: edge = fill = ACC, col = ACC_INK; break;
+    case B_DANGER: edge = BAD_EDGE, col = BAD; break;
+    case B_ALERT: edge = fill = BAD, col = 0xFFFFFFU; break;
+    case B_ACC: edge = ACC, col = ACC; break;
+    default: break;
+  }
+  if (!on) edge = EDGE, fill = CARD, col = OFF;
+  card(g, x, y, w, h, edge, fill);
+  text(g, f ? f : &fSM, x + w / 2, y + h / 2 + 1, lbl, col, textdatum_t::middle_center, w - 8);
+  if (on) reg(x, y, w, h, a, arg, true);
 }
 
-// A big light figure with its unit after it, standing on baseline y. Narrowed to maxW with the
-// unit if it is wider (100 %, 1240 W), so it never runs into the line in the middle.
-void bigNumber(lgfx::LovyanGFX& g, int x, int y, const char* num, const char* unit, uint32_t col, int maxW = 206) {
-  int wn = width(g, &fH, num), wu = width(g, &fL, unit);
-  const lgfx::IFont* fu = &fL;
-  if (wn + 4 + wu > maxW) fu = &fM, wu = width(g, &fM, unit);  // first a smaller unit, then a narrower figure
-  float k = 1;
-  if (wn + 4 + wu > maxW) k = (float)(maxW - 4 - wu) / wn, k = k < 0.6f ? 0.6f : k;
-  g.setTextSize(k);
-  text(g, &fH, x - 4, y, num, col, textdatum_t::baseline_left);
-  g.setTextSize(1);
-  text(g, fu, x + (int)(wn * k) + 4, y, unit, DIM, textdatum_t::baseline_left);
+// An icon on a button: the list's up and down
+void iconButton(lgfx::LovyanGFX& g, int x, int y, int w, int h, const Mask& m, Act a, bool on) {
+  card(g, x, y, w, h, on ? ACC : EDGE);
+  icon(g, m, x + (w - m.w) / 2, y + (h - m.h) / 2, on ? ACC : OFF);
+  if (on) reg(x, y, w, h, a, 0, true);
 }
 
-void hairline(lgfx::LovyanGFX& g, int y, int x0 = 20, int x1 = W - 20) { g.drawFastHLine(x0, y, x1 - x0, LINE); }
+// − value +, the value w wide between the two
+void stepper(lgfx::LovyanGFX& g, int x, int y, const char* value, Act dn, Act up, int w = 84, int bs = 32) {
+  button(g, x, y, bs, bs, "−", dn, 0, B_SOFT, &fR);
+  text(g, width(g, &fS, value) <= w - 4 ? &fS : &fT, x + bs + w / 2, y + bs / 2 + 1, value, INK,
+       textdatum_t::middle_center, w - 2);
+  button(g, x + bs + w, y, bs, bs, "+", up, 0, B_SOFT, &fR);
+}
+
+// A switch, on to the right
+void toggle(lgfx::LovyanGFX& g, int x, int y, bool on, uint32_t col) {
+  g.fillSmoothRoundRect(x, y, 46, 26, 13, on ? col : EDGE);
+  g.fillSmoothCircle(on ? x + 33 : x + 13, y + 13, 10, 0xFFFFFFU);
+}
+
+// Choices side by side in one card, the chosen one filled. w: each one's width.
+int segmented(lgfx::LovyanGFX& g, int x, int y, int h, const char* const* lb, const int* w, int n, int sel, Act a,
+              const lgfx::IFont* f, int argBase = 0) {
+  int tw = 6;
+  for (int i = 0; i < n; i++) tw += w[i];
+  card(g, x, y, tw, h, EDGE);
+  int cx = x + 3;
+  for (int i = 0; i < n; i++) {
+    if (i == sel) g.fillSmoothRoundRect(cx, y + 3, w[i], h - 6, 4, ACC);
+    text(g, f, cx + w[i] / 2, y + h / 2 + 1, lb[i], i == sel ? ACC_INK : INK, textdatum_t::middle_center, w[i] - 4);
+    reg(cx, y, w[i], h, a, argBase + i);
+    cx += w[i];
+  }
+  return tw;
+}
 
 const char* typeName(uint8_t rt) {
   switch (rt) {
@@ -152,11 +276,6 @@ const char* typeName(uint8_t rt) {
   return tr("Victron device");
 }
 
-void macText(char* out, size_t n, uint64_t m) {
-  snprintf(out, n, "%02X:%02X:%02X:%02X:%02X:%02X", (unsigned)(m >> 40 & 255), (unsigned)(m >> 32 & 255),
-           (unsigned)(m >> 24 & 255), (unsigned)(m >> 16 & 255), (unsigned)(m >> 8 & 255), (unsigned)(m & 255));
-}
-
 scr::Level worst(const scr::Dev* d, int n) {
   scr::Level w = scr::L_OK;
   for (int i = 0; i < n; i++) {
@@ -164,32 +283,6 @@ scr::Level worst(const scr::Dev* d, int n) {
     if (l > w) w = l;
   }
   return w;
-}
-
-// ------------------------------------------------------------- overview ----
-
-const int HOME_LX = 30, HOME_RX = 270, HOME_BASE = 162;
-bool homePulse = false;  // the engine charges: "Engine charging" pulses
-bool demoNow = false;    // the demo mode: no adding or deleting devices
-
-// "Engine charging" and its dot, brightening and fading once every 1.6 s
-void enginePulse(lgfx::LovyanGFX& g, uint32_t ms, bool on) {
-  float t = on ? 0.5f - 0.5f * cosf((ms % 1600) * 6.2831853f / 1600) : 0;
-  g.fillRect(HOME_RX - 2, 18, W - HOME_RX - 6, 26, BG);
-  int lw = label(g, HOME_RX, 24, tr("Engine charging"), on ? mix(DIM, ACC, t) : DIM);
-  if (on) g.fillCircle(HOME_RX + lw + 13, 32, 5, mix(ACC_SOFT, ACC, 0.25f + 0.75f * t));
-}
-
-// Charging, discharging or idle, from the bank's current. Idle while the current stays within
-// ± the threshold; it takes 0.7 of the threshold to fall back to idle, so it does not flicker.
-enum BatMode : uint8_t { BM_IDLE, BM_CHARGING, BM_DISCHARGING };
-BatMode batMode = BM_IDLE;
-BatMode batteryMode(double a, double thr) {
-  const double back = thr * 0.7;
-  if (a > thr) batMode = BM_CHARGING;
-  else if (a < -thr) batMode = BM_DISCHARGING;
-  else if ((batMode == BM_CHARGING && a < back) || (batMode == BM_DISCHARGING && a > -back)) batMode = BM_IDLE;
-  return batMode;
 }
 
 // 820 Wh, 1,24 kWh
@@ -206,105 +299,285 @@ void duration(char* out, size_t n, double sec) {
   else snprintf(out, n, "%ld %s %ld h", m / 1440, tr("d"), m % 1440 / 60);
 }
 
+// Amperes: one decimal under 100
+void amps(char* out, size_t n, double a) { scr::fmt(out, n, true, a, fabs(a) < 99.95 ? 1 : 0, ""); }
+
+// ------------------------------------------------------------- overview ----
+// The design's places (7b, 7c): what charges on the left, the battery in the middle, what uses the
+// power on the right, and lines between them that turn blue with a dot running along while energy flows.
+constexpr int SRC_X = 10, SRC_W = 130, SRC_H = 108, ENG_Y = 16, SOL_Y = 144, MID_Y = 80;
+constexpr int BAT_X = 192, BAT_Y = 22, BAT_W = 132, BAT_H = 224;
+constexpr int LOAD_X = 366, LOAD_Y = 88, LOAD_W = 104, LOAD_H = 92;
+
+struct FlowNow {
+  bool left = false, two = false;  // a line to the battery on the left; two: from the engine and from the sun
+  bool engOn = false, solOn = false, midOn = false;
+  bool right = false, loadOn = false;
+} fl;
+bool flowMoving = false;  // a dot runs along some line: pulsing()
+bool demoNow = false;     // the demo mode: no adding or deleting devices
+
+// Charging, discharging or idle, from the bank's current. Idle while the current stays within
+// ± the threshold; it takes 0.7 of the threshold to fall back to idle, so it does not flicker.
+enum BatMode : uint8_t { BM_IDLE, BM_CHARGING, BM_DISCHARGING };
+BatMode batMode = BM_IDLE;
+BatMode batteryMode(double a, double thr) {
+  const double back = thr * 0.7;
+  if (a > thr) batMode = BM_CHARGING;
+  else if (a < -thr) batMode = BM_DISCHARGING;
+  else if ((batMode == BM_CHARGING && a < back) || (batMode == BM_DISCHARGING && a > -back)) batMode = BM_IDLE;
+  return batMode;
+}
+
+void lineMask(lgfx::LovyanGFX& g, const Flow& f, uint32_t col) {
+  for (int r = 0; r < f.h; r++)
+    for (int c = 0; c < f.w; c++) {
+      uint8_t a = f.a[r * f.w + c];
+      if (a > 250) g.drawPixel(f.x + c, f.y + r, col);
+      else if (a > 6) g.fillRectAlpha(f.x + c, f.y + r, 1, 1, a, col);
+    }
+}
+
+void spark(lgfx::LovyanGFX& g, const Flow& f, uint32_t ms, uint32_t period) {
+  int i = (int)((ms % period) * FLOW_STEPS / period);
+  int x = (f.p[i][0] + 8) >> 4, y = (f.p[i][1] + 8) >> 4;
+  g.fillSmoothCircle(x, y, 4, ACC);
+  g.fillSmoothCircle(x, y, 3, SPARK);
+}
+
+// The lines in the gaps between the cards, and only there: the same pixels whether drawn with the
+// whole page or alone between pages, so the running dots can be sent alone. Gives the gaps.
+int flowLayer(lgfx::LovyanGFX& g, uint32_t ms, int rects[2][4]) {
+  int k = 0;
+  auto gap = [&](const Flow& f) {
+    g.setClipRect(f.x, f.y, f.w, f.h);
+    g.fillRect(f.x, f.y, f.w, f.h, BG);
+    rects[k][0] = f.x, rects[k][1] = f.y, rects[k][2] = f.w, rects[k][3] = f.h;
+    k++;
+  };
+  if (fl.left && fl.two) {
+    gap(FLOW_ENGINE);
+    lineMask(g, FLOW_ENGINE, fl.engOn ? ACC : EDGE);
+    lineMask(g, FLOW_SOLAR, fl.solOn ? ACC : EDGE);
+    if (fl.engOn) spark(g, FLOW_ENGINE, ms, 1100);
+    if (fl.solOn) spark(g, FLOW_SOLAR, ms + 400, 1500);
+    g.clearClipRect();
+  } else if (fl.left) {
+    gap(FLOW_MID);
+    lineMask(g, FLOW_MID, fl.midOn ? ACC : EDGE);
+    if (fl.midOn) spark(g, FLOW_MID, ms, 1100);
+    g.clearClipRect();
+  }
+  if (fl.right) {
+    gap(FLOW_LOADS);
+    lineMask(g, FLOW_LOADS, fl.loadOn ? ACC : EDGE);
+    if (fl.loadOn) spark(g, FLOW_LOADS, ms + 200, 1300);
+    g.clearClipRect();
+  }
+  return k;
+}
+
+// A card on the left: the engine's chargers or the sun. l2 empty: l1 may take two lines.
+void sourceCard(lgfx::LovyanGFX& g, int y, const Mask& ic, const char* label, const char* num, const char* unit,
+                uint32_t ncol, const char* l1, uint32_t c1, const char* l2, uint32_t c2, bool on) {
+  const int x = SRC_X, w = SRC_W, tx = x + 12, tw = w - 22;
+  card(g, x, y, w, SRC_H, on ? ACC : EDGE);
+  icon(g, ic, tx, y + 9, INK);
+  text(g, &fT, tx + 20, y + 16, label, DIM, textdatum_t::middle_left, w - 42);
+  figure(g, &fV, tx, y + 62, num, unit, ncol, UNIT, tw);
+  if (*l2) {
+    text(g, &fT, tx, y + 83, l1, c1, textdatum_t::baseline_left, tw);
+    text(g, &fT, tx, y + 98, l2, c2, textdatum_t::baseline_left, tw);
+  } else if (*l1) {
+    wrap(g, &fT, tx, y + 83, l1, c1, tw, 15);
+  }
+}
+
 void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info& in, uint32_t ms) {
-  char t[96], u[64], v[64];
-  const int lx = HOME_LX, rx = HOME_RX, base = HOME_BASE;
-  const bool banner = in.socAlarm && !in.socAlarmAcked;  // the alarm's strip covers the bottom lines
-  // left: the battery bank's state of charge from the SmartShunt; its voltage, current, whether it
-  // charges, discharges or rests, and the time to go
-  label(g, lx, 24, tr("Service battery"));
+  char t[96], u[64], v[64], l1[96], l2[96];
+  const bool banner = in.socAlarm && !in.socAlarmAcked;  // the alarm's strip covers the bottom of the cards
   scr::Shunt sh = scr::shunt(d, n);
+  scr::Motor m = scr::motor(d, n);
+  scr::Solar so = scr::solar(d, n);
+  fl = FlowNow();
+
+  // ---- left: the Orion XS chargers together while the engine runs, and the sun
+  const bool showEng = m.units > 0 || so.units == 0, showSol = so.units > 0;
+  fl.left = showEng || showSol;
+  fl.two = showEng && showSol;
+  if (showEng) {
+    const char* unit = "A";
+    uint32_t ncol = INK, c2 = DIM;
+    l1[0] = l2[0] = 0;
+    if (!m.units) {
+      snprintf(t, sizeof(t), "–"), unit = "", ncol = FAINT;
+      snprintf(l1, sizeof(l1), "%s", tr("Not added"));
+      snprintf(l2, sizeof(l2), "%s", tr("Add under Menu"));
+    } else if (!m.liveUnits) {
+      snprintf(t, sizeof(t), "–"), unit = "", ncol = FAINT;
+      snprintf(l1, sizeof(l1), "%s", *m.problem ? m.problem : tr("Not heard"));
+    } else if (m.engineOff) {
+      snprintf(t, sizeof(t), "%s", tr("Off")), unit = "", ncol = FAINT;
+      if (m.units > 1) snprintf(l1, sizeof(l1), tr("%d units ready"), m.units);
+      else snprintf(l1, sizeof(l1), "%s", tr("Ready"));
+      if (*m.problem) snprintf(l2, sizeof(l2), "%s", m.problem), c2 = levelColor(m.level);
+    } else {
+      if (m.hasA) amps(t, sizeof(t), m.amps);
+      else snprintf(t, sizeof(t), "–");
+      ncol = m.charging ? INK : FAINT;
+      fl.engOn = m.charging && m.hasA && m.amps > 0.05;
+      if (m.units > 1) snprintf(l1, sizeof(l1), tr("%d units · %s"), m.units, *m.state ? m.state : "–");
+      else snprintf(l1, sizeof(l1), "%s", *m.state ? m.state : "–");
+      if (*m.problem) {
+        snprintf(l2, sizeof(l2), "%s", m.problem), c2 = levelColor(m.level);
+      } else if (m.unitN > 1) {  // what each one gives, so the sum above is plain: "21,3 + 20,8 A"
+        for (int i = 0; i < m.unitN; i++) {
+          amps(u, sizeof(u), m.unitAmps[i]);
+          size_t l = strlen(l2);
+          snprintf(l2 + l, sizeof(l2) - l, "%s%s", i ? " + " : "", u);
+        }
+        size_t l = strlen(l2);
+        snprintf(l2 + l, sizeof(l2) - l, " A");
+      }
+    }
+    sourceCard(g, fl.two ? ENG_Y : MID_Y, ICON_BOLT14, tr("Engine"), t, unit, ncol, l1, DIM, l2, c2, fl.engOn);
+  }
+  if (showSol) {
+    const char* unit = "W";
+    uint32_t ncol = INK, c2 = DIM;
+    l1[0] = l2[0] = 0;
+    if (!so.liveUnits) {
+      snprintf(t, sizeof(t), "–"), unit = "", ncol = FAINT;
+      snprintf(l1, sizeof(l1), "%s", *so.problem ? so.problem : tr("Not heard"));
+    } else {
+      if (so.hasW) scr::fmt(t, sizeof(t), true, so.watts, 0, "");
+      else snprintf(t, sizeof(t), "–");
+      ncol = so.hasW && so.watts >= 1 ? INK : FAINT;
+      fl.solOn = so.hasA && so.amps > 0.05;
+      if (so.hasA) {
+        amps(u, sizeof(u), so.amps);
+        snprintf(l1, sizeof(l1), "%s A · %s", u, *so.state ? so.state : "–");
+      } else {
+        snprintf(l1, sizeof(l1), "%s", *so.state ? so.state : "–");
+      }
+      if (*so.problem) snprintf(l2, sizeof(l2), "%s", so.problem), c2 = levelColor(so.level);
+    }
+    sourceCard(g, fl.two ? SOL_Y : MID_Y, ICON_SUN14, tr("Solar"), t, unit, ncol, l1, DIM, l2, c2, fl.solOn);
+  }
+  fl.midOn = !fl.two && (fl.engOn || fl.solOn);
+
+  // ---- the middle: the battery bank from the SmartShunt, filled to its state of charge
+  const int bx = BAT_X + 12, br = BAT_X + BAT_W - 12, bw = br - bx;
+  int fillTop = BAT_Y + BAT_H;
+  if (sh.valid) {
+    double s = sh.soc < 0 ? 0 : sh.soc > 100 ? 100 : sh.soc;
+    fillTop = BAT_Y + BAT_H - (int)lround((BAT_H - 3) * s / 100) - 2;
+  }
+  const uint32_t bedge = sh.found ? ACC : EDGE;
+  if (fillTop > BAT_Y) {
+    g.setClipRect(BAT_X, BAT_Y, BAT_W, fillTop - BAT_Y);
+    card(g, BAT_X, BAT_Y, BAT_W, BAT_H, bedge);
+  }
+  if (fillTop < BAT_Y + BAT_H) {
+    g.setClipRect(BAT_X, fillTop, BAT_W, BAT_Y + BAT_H - fillTop);
+    card(g, BAT_X, BAT_Y, BAT_W, BAT_H, bedge, FILL);
+  }
+  g.clearClipRect();
+  icon(g, ICON_BATT14, bx, BAT_Y + 9, INK);
+  text(g, &fT, bx + 20, BAT_Y + 16, tr("Battery"), INK, textdatum_t::middle_left, bw - 20);
   if (!sh.found) {
-    text(g, &fM, lx, 110, tr("No SmartShunt"), DIM, textdatum_t::top_left);
-    text(g, &fS, lx, 140, tr("Add it under Menu"), DIM, textdatum_t::top_left, 200);
+    figure(g, &fV, bx, 92, "–", "", FAINT, FILL_UNIT, bw);
+    wrap(g, &fT, bx, 116, tr("No SmartShunt"), DIM, bw, 15);
+    wrap(g, &fT, bx, 146, tr("Add it under Menu"), DIM, bw, 15);
   } else {
+    if (sh.valid) snprintf(t, sizeof(t), "%ld", lround(sh.soc));
+    else snprintf(t, sizeof(t), "–");
+    figure(g, &fB, bx - 1, 97, t, "%", !sh.valid ? FAINT : in.socAlarm || sh.soc < 15 ? BAD : INK, FILL_UNIT, bw + 2);
     if (sh.hasA) {
       BatMode bm = batteryMode(sh.amps, ui.idleTenths / 10.0);
       const char* word = bm == BM_CHARGING ? tr("Charging") : bm == BM_DISCHARGING ? tr("Discharging") : tr("Idle");
-      label(g, lx, 46, word, bm == BM_CHARGING ? OK : bm == BM_DISCHARGING ? WARN : DIM);
+      text(g, &fTB, bx, 120, word, bm == BM_CHARGING ? CHG : bm == BM_DISCHARGING ? DIS : DIM,
+           textdatum_t::baseline_left, bw);
     }
-    if (sh.valid) snprintf(t, sizeof(t), "%ld", lround(sh.soc));
-    else snprintf(t, sizeof(t), "–");
-    bigNumber(g, lx, base, t, "%", !sh.valid ? DIM : in.socAlarm || sh.soc < 15 ? BAD : INK);
-    const int bw = 180;
-    g.fillRoundRect(lx, base + 16, bw, 6, 3, LINE);
-    if (sh.valid) {
-      int fw = (int)lround(bw * (sh.soc < 0 ? 0 : sh.soc > 100 ? 100 : sh.soc) / 100);
-      if (fw > 0) g.fillRoundRect(lx, base + 16, fw < 6 ? 6 : fw, 6, 3, sh.soc < 20 ? BAD : sh.soc < 40 ? WARN : ACC);
-    }
-    if (sh.hasV || sh.hasA) {
-      scr::fmt(u, sizeof(u), sh.hasV, sh.volts, 2, "V");
-      scr::fmt(v, sizeof(v), sh.hasA, sh.amps, fabs(sh.amps) < 99.95 ? 1 : 0, "A");
-      snprintf(t, sizeof(t), "%s · %s", u, v);
-      text(g, &fM, lx, base + 32, t, INK, textdatum_t::top_left, 200);
-    }
-    if (sh.hasTtg && batMode == BM_DISCHARGING && !banner) {  // the SmartShunt only knows it while discharging
+    // under it: the alarm, a note from the SmartShunt, or the time to go while discharging
+    if (in.socAlarm && !banner) {
+      snprintf(t, sizeof(t), tr("Alarm: under %u %%"), (unsigned)ui.alarmSoc);
+      wrap(g, &fT, bx, 136, t, BAD, bw, 15);
+    } else if (*sh.note) {
+      wrap(g, &fT, bx, 136, sh.note, levelColor(sh.level), bw, 15);
+    } else if (sh.hasTtg && batMode == BM_DISCHARGING) {  // the SmartShunt only knows it while discharging
       duration(u, sizeof(u), scr::ttgRounded(in.ttgCalmOk ? in.ttgCalm : sh.ttg));
       snprintf(t, sizeof(t), tr("%s left"), u);
-      text(g, &fM, lx, base + 58, t, INK, textdatum_t::top_left, 200);
+      text(g, &fT, bx, 136, t, INK, textdatum_t::baseline_left, bw);
     }
-    if (banner) {
-    } else if (in.socAlarm) {
-      snprintf(t, sizeof(t), tr("Alarm: under %u %%"), (unsigned)ui.alarmSoc);
-      text(g, &fS, lx, base + 86, t, BAD, textdatum_t::top_left, 200);
-    } else if (*sh.note) {
-      text(g, &fS, lx, base + 86, sh.note, levelColor(sh.level), textdatum_t::top_left, 200);
+    // at the bottom: voltage and current, what is used since full, and the starter battery when the
+    // SmartShunt's aux input measures it
+    const int yVa = sh.hasStarter ? 190 : 216, yAh = yVa + 18;
+    if (sh.hasV || sh.hasA) {
+      scr::fmt(u, sizeof(u), sh.hasV, sh.volts, 2, "");
+      if (sh.hasA) amps(v, sizeof(v), sh.amps);
+      else snprintf(v, sizeof(v), "–");
+      const Piece p[] = {{u, INK}, {"V", FILL_UNIT}, {" · ", INK}, {v, INK}, {"A", FILL_UNIT}};
+      const Piece q[] = {{u, INK}, {"V", FILL_UNIT}, {"·", INK}, {v, INK}, {"A", FILL_UNIT}};
+      snprintf(t, sizeof(t), "%sV · %sA", u, v);
+      if (width(g, &fT, t) <= bw) pieces(g, &fT, bx, yVa, p, 5);
+      else pieces(g, &fT, bx, yVa, q, 5);
     }
-    // tap the figure: read the status aloud, and silence the alarm
-    if (ui.voice || in.socAlarm) reg(0, 0, 240, CH, A_SAY);
+    if (sh.hasAh) {
+      scr::fmt(u, sizeof(u), true, sh.ah, fabs(sh.ah) < 999.5 ? 1 : 0, "");
+      const Piece p[] = {{u, INK}, {"Ah", FILL_UNIT}};
+      pieces(g, &fT, BAT_X + BAT_W / 2, yAh, p, 2, 1);
+    }
+    if (sh.hasStarter) {
+      g.drawFastHLine(bx, 217, bw, FILL_LINE);
+      text(g, &fT, bx, 234, tr("Starter"), INK, textdatum_t::baseline_left, bw - 50);
+      scr::fmt(u, sizeof(u), true, sh.starterV, 2, "");
+      const Piece p[] = {{u, INK}, {"V", FILL_UNIT}};
+      pieces(g, &fT, br, 234, p, 2, 2);
+    }
+    // tap the battery: read the status aloud, and silence the alarm
+    if (ui.voice || in.socAlarm) reg(BAT_X, BAT_Y, BAT_W, BAT_H, A_SAY, 0, true);
   }
 
-  g.drawFastVLine(240, 26, CH - 52, LINE);
-
-  // right: the Orion XS chargers together, charging while the engine runs
-  scr::Motor m = scr::motor(d, n);
-  homePulse = m.liveUnits && m.charging && !m.engineOff;
-  enginePulse(g, ms, homePulse);
-  if (!m.units) {
-    text(g, &fM, rx, 110, tr("No Orion XS"), DIM, textdatum_t::top_left);
-    text(g, &fS, rx, 140, tr("Add them under Menu"), DIM, textdatum_t::top_left, 190);
-  } else if (!m.liveUnits) {
-    bigNumber(g, rx, base, "–", "A", DIM, W - 14 - rx);
-  } else if (m.engineOff) {
-    const char* off = tr("Engine off");  // the big font if it fits, else the middle one
-    if (width(g, &fL, off) <= 200) text(g, &fL, rx, 104, off, DIM, textdatum_t::top_left, 200);
-    else text(g, &fM, rx, 112, off, DIM, textdatum_t::top_left, 200);
-  } else {
-    // the big figure is all the Orion XS together
-    if (m.hasA) scr::fmt(t, sizeof(t), true, m.amps, fabs(m.amps) < 9.95 ? 1 : 0, "");
-    else snprintf(t, sizeof(t), "–");
-    bigNumber(g, rx, base, t, "A", m.charging ? INK : DIM, W - 14 - rx);
-    scr::fmt(u, sizeof(u), m.hasW, m.watts, 0, "W");
-    snprintf(t, sizeof(t), "%s · %s", u, *m.state ? m.state : "–");
-    text(g, &fM, rx, base + 14, t, m.charging ? ACC : DIM, textdatum_t::top_left, 190);
-  }
-  if (*m.problem) {
-    text(g, &fS, rx, base + 40, m.problem, levelColor(m.level), textdatum_t::top_left, 190);
-  } else if (m.unitN > 1 && !m.engineOff) {
-    // what each one gives, so the sum above is plain: "2 units: 21,3 + 20,7 A"
-    t[0] = 0;
-    for (int i = 0; i < m.unitN; i++) {
-      scr::fmt(u, sizeof(u), true, m.unitAmps[i], fabs(m.unitAmps[i]) < 99.95 ? 1 : 0, "");
-      if (i) strncat(t, " + ", sizeof(t) - strlen(t) - 1);
-      strncat(t, u, sizeof(t) - strlen(t) - 1);
+  // ---- right: what the boat uses, worked out as what charges minus what goes into the battery. A
+  // charger that is not measured (shore power) would make it too low, or below zero: then it is not
+  // shown. The Orion-Tr takes from the battery, so it counts here by itself.
+  if (sh.found) {
+    fl.right = true;
+    bool known = sh.hasA;
+    if (m.units && !m.liveUnits) known = false;
+    if (so.units && !so.liveUnits) known = false;
+    double eng = m.liveUnits && !m.engineOff && m.hasA ? m.amps : 0, sol = so.liveUnits && so.hasA ? so.amps : 0;
+    double la = eng + sol - sh.amps;
+    if (la < -0.5) known = false;
+    if (la < 0) la = 0;
+    fl.loadOn = known && la > 0.3;
+    card(g, LOAD_X, LOAD_Y, LOAD_W, LOAD_H, fl.loadOn ? ACC : EDGE);
+    const int lx = LOAD_X + 12, lw = LOAD_W - 22;
+    icon(g, ICON_BULB14, lx, LOAD_Y + 9, INK);
+    text(g, &fT, lx + 19, LOAD_Y + 16, tr("Loads"), DIM, textdatum_t::middle_left, LOAD_X + LOAD_W - 2 - lx - 19);
+    if (known) {
+      amps(t, sizeof(t), la);
+      figure(g, &fV, lx, LOAD_Y + 54, t, "A", INK, UNIT, lw, 0, 30.0f / 32);
+      if (sh.hasV) {
+        scr::fmt(u, sizeof(u), true, la * sh.volts, 0, "W");
+        text(g, &fT, lx, LOAD_Y + 75, u, DIM, textdatum_t::baseline_left, lw);
+      }
+    } else {
+      figure(g, &fV, lx, LOAD_Y + 54, "–", "", FAINT, UNIT, lw, 0, 30.0f / 32);
     }
-    strncat(t, " A", sizeof(t) - strlen(t) - 1);
-    snprintf(v, sizeof(v), tr("%d units: %s"), m.unitN, t);
-    text(g, &fS, rx, base + 40, v, DIM, textdatum_t::top_left, 190);
   }
-  // the starter battery: only when the SmartShunt's aux input measures it
-  if (sh.hasStarter && !banner) {
-    scr::fmt(u, sizeof(u), true, sh.starterV, 2, "V");
-    int uw = width(g, &fM, u);
-    text(g, &fS, rx, base + 63, tr("Starter battery"), DIM, textdatum_t::top_left, W - 16 - rx - uw - 8);
-    text(g, &fM, W - 16, base + 58, u, INK, textdatum_t::top_right);
-  }
+
+  int rects[2][4];
+  flowLayer(g, ms, rects);
+  flowMoving = fl.engOn || fl.solOn || fl.loadOn;
+
   // the low state of charge alarm, until a tap silences it
   if (banner) {
-    g.fillRoundRect(10, CH - 42, W - 20, 36, 10, BAD);
+    g.fillSmoothRoundRect(10, CH - 44, W - 20, 38, 6, BAD);
     snprintf(t, sizeof(t), tr("Battery under %u %% · tap to silence"), (unsigned)ui.alarmSoc);
-    text(g, &fM, W / 2, CH - 23, t, 0xFFFFFFU, textdatum_t::middle_center, W - 44);
-    reg(10, CH - 42, W - 20, 36, A_SAY);
+    text(g, &fSM, W / 2, CH - 24, t, 0xFFFFFFU, textdatum_t::middle_center, W - 44);
+    reg(10, CH - 44, W - 20, 38, A_SAY);
   }
 }
 
@@ -320,9 +593,11 @@ float niceStep(float span) {
   return (m < 1.5f ? 1 : m < 3.5f ? 2 : m < 7.5f ? 5 : 10) * p;
 }
 
-// One quantity over 24 h, 7 or 30 days in the box x0..x1, y0..y1, with its scale at the left and the
-// time under it. False when there is nothing saved yet. hs holds the figures for the line under it.
-bool graph(lgfx::LovyanGFX& g, uint8_t q, uint8_t range, int x0, int x1, int y0, int y1, const Info& in) {
+// One quantity over 24 h, 7 or 30 days in the box x0..x1, y0..y1 on a card, with its scale at the
+// left and the time under it; bare: no scale, grid or engine shade (the solar page's small one).
+// False when there is nothing saved yet. hs holds the figures for the line under it.
+bool graph(lgfx::LovyanGFX& g, uint8_t q, uint8_t range, int x0, int x1, int y0, int y1, const Info& in,
+           bool bare = false) {
   static const char* const RN[3] = {"24 h", "7 d", "30 d"};
   char t[64], u[32];
   const int cols = x1 - x0;
@@ -349,41 +624,38 @@ bool graph(lgfx::LovyanGFX& g, uint8_t q, uint8_t range, int x0, int x1, int y0,
     float least = q == hist::Q_PV ? 50 : 10;
     lo = 0, hi = hs.max > least * 0.9f ? hs.max * 1.1f : least;
   }
-  float step = niceStep(hi - lo);
-  if (y1 - y0 < 120) step = niceStep((hi - lo) / 2) * 1;  // a small graph: fewer lines
-  if (y1 - y0 < 120 && (hi - lo) / step > 3) step *= 2;
+  float step = q == hist::Q_SOC ? 50 : niceStep(hi - lo);
+  if (q != hist::Q_SOC && (hi - lo) / step > 4) step *= 2;
   lo = floorf(lo / step) * step, hi = ceilf(hi / step) * step;
   auto Y = [&](float val) { return y1 - (int)lroundf((val - lo) / (hi - lo) * (y1 - y0)); };
   // when the engine charged: a pale green behind
-  if (q != hist::Q_PV) {
-    uint32_t charge = mix(BG, OK, 0.16f);
+  if (!bare && q != hist::Q_PV) {
     for (int i = 0, last = -100; i < hs.cols; i++)
       if (hs.charging[i]) {
-        for (int k = i - last <= 12 ? last + 1 : i; k <= i; k++) g.drawFastVLine(x0 + k, y0, y1 - y0, charge);
+        for (int k = i - last <= 12 ? last + 1 : i; k <= i; k++) g.drawFastVLine(x0 + k, y0, y1 - y0, OK_SOFT);
         last = i;
       }
   }
   // grid and scale
-  for (float gv = lo; gv <= hi + step / 2; gv += step) {
-    int y = Y(gv);
-    g.drawFastHLine(x0, y, cols, fabsf(gv) < step / 100 && lo < 0 ? DIM : LINE);
-    int dec = step < 1 ? 1 : 0;
-    scr::fmt(u, sizeof(u), true, gv, dec, "");
-    text(g, &fS, x0 - 6, y, u, DIM, textdatum_t::middle_right);
-  }
-  for (int k = 1; k < 4; k++) g.drawFastVLine(x0 + cols * k / 4, y0, y1 - y0, LINE);
-  // the values: an area under the line, like VRM; gaps are left open
+  if (!bare)
+    for (float gv = lo; gv <= hi + step / 2; gv += step) {
+      int y = Y(gv);
+      g.drawFastHLine(x0, y, cols, fabsf(gv) < step / 100 && lo < 0 ? EDGE : GRID);
+      scr::fmt(u, sizeof(u), true, gv, step < 1 ? 1 : 0, "");
+      text(g, &fT, x0 - 6, y, u, DIM, textdatum_t::middle_right);
+    }
+  // the values: an area under a line, like VRM; gaps are left open
   uint32_t line = ACC, area = ACC_SOFT;
-  if (q == hist::Q_ENG) line = OK, area = mix(BG, OK, 0.35f);
-  if (q == hist::Q_PV) line = SUN, area = mix(BG, SUN, 0.35f);
+  if (q == hist::Q_ENG) line = OK, area = mix(CARD, OK, 0.3f);
+  if (q == hist::Q_PV) line = SUN, area = SUN_SOFT;
   int base = q == hist::Q_A ? Y(0) : y1;
-  uint32_t band = mix(BG, line, 0.22f);
+  uint32_t band = mix(CARD, line, 0.22f);
   int px = -1, py = 0, px2 = -1, py2 = 0;
   float pv = 0;
   auto column = [&](int x, float val) {  // the area under one column
     int y = Y(val);
     uint32_t c = area;
-    if (q == hist::Q_A) c = val >= 0 ? mix(BG, OK, 0.35f) : mix(BG, WARN, 0.35f);
+    if (q == hist::Q_A) c = val >= 0 ? mix(CARD, OK, 0.3f) : mix(CARD, WARN, 0.3f);
     if (y < base) g.drawFastVLine(x, y, base - y, c);
     else if (y > base) g.drawFastVLine(x, base, y - base, c);
   };
@@ -391,66 +663,63 @@ bool graph(lgfx::LovyanGFX& g, uint8_t q, uint8_t range, int x0, int x1, int y0,
     int x = x0 + i;
     if (hs.has[i]) {
       int y = Y(hs.avg[i]);
-      if (q != hist::Q_SOC && hs.hi[i] > hs.lo[i])  // the lowest and highest second: no peak is lost
+      if (!bare && q != hist::Q_SOC && hs.hi[i] > hs.lo[i])  // the lowest and highest second: no peak is lost
         g.drawFastVLine(x, Y(hs.hi[i]), Y(hs.lo[i]) - Y(hs.hi[i]) + 1, band);
       if (q != hist::Q_V) {
         // between two records the area goes on, straight from one to the next
         int from = px >= 0 && x - px <= 12 ? px + 1 : x;
         for (int k = from; k <= x; k++) column(k, k == x ? hs.avg[i] : pv + (hs.avg[i] - pv) * (k - px) / (x - px));
       }
-      if (px >= 0 && x - px <= 12) g.drawLine(px, py, x, y, line);
-      else g.drawPixel(x, y, line);
+      if (px >= 0 && x - px <= 12) {  // two pixels wide, as in the design
+        g.drawLine(px, py, x, y, line);
+        g.drawLine(px, py - 1, x, y - 1, line);
+      } else {
+        g.drawFastVLine(x, y - 1, 2, line);
+      }
       px = x, py = y, pv = hs.avg[i];
     }
     if (q == hist::Q_V && hs.has2[i]) {  // the starter battery, thinner and grey
       int y = Y(hs.avg2[i]);
-      if (px2 >= 0 && x - px2 <= 12) g.drawLine(px2, py2, x, y, DIM);
+      if (px2 >= 0 && x - px2 <= 12) g.drawLine(px2, py2, x, y, UNIT);
       px2 = x, py2 = y;
     }
   }
-  g.drawRect(x0, y0, cols, y1 - y0 + 1, LINE);
   // the time: how long ago at the left, now at the right
   snprintf(t, sizeof(t), tr("%s ago"), RN[range]);
-  text(g, &fS, x0, y1 + 4, t, DIM, textdatum_t::top_left);
-  text(g, &fS, x1, y1 + 4, tr("now"), DIM, textdatum_t::top_right);
+  text(g, &fT, x0, y1 + 5, t, DIM, textdatum_t::top_left);
+  text(g, &fT, x1, y1 + 5, tr("now"), DIM, textdatum_t::top_right);
   return true;
 }
 
 void history(lgfx::LovyanGFX& g, const Ui& ui, const Info& in, bool sun) {
   char t[96], u[32], v[32];
-  // what to show, and over how long: one row of buttons, Solar only while a solar charger is
-  // added. Each as wide as its word needs, the rest shared out; the small font if the middle one
-  // does not fit (Finnish, with Solar).
+  // what to show, and over how long: two groups of choices, Solar only while a solar charger is
+  // added. Each as wide as its word needs; narrower, and then the small font, if they do not fit.
   static const char* const QN[hist::Q_COUNT] = {"SoC", "V", "A", "Engine", "Solar"};
   static const char* const RN[3] = {"24 h", "7 d", "30 d"};
-  const int nq = sun ? 5 : 4, nb = nq + 3, gap = 6, group = 12, avail = W - 20 - (nb - 2) * gap - group;
-  const char* lb[8];
-  for (int i = 0; i < nb; i++) lb[i] = tr(i < nq ? QN[i] : RN[i - nq]);
-  int bw[8], need = 0;
-  const lgfx::IFont* f = &fM;
-  for (int pass = 0; pass < 3; pass++) {
-    f = pass ? &fS : &fM;
-    need = 0;
-    for (int i = 0; i < nb; i++) {
-      bw[i] = width(g, f, lb[i]) + (pass == 0 ? 20 : pass == 1 ? 14 : 10);
-      if (bw[i] < (pass == 2 ? 30 : 40)) bw[i] = pass == 2 ? 30 : 40;
-      need += bw[i];
-    }
-    if (need <= avail) break;
+  const int nq = sun ? 5 : 4, room = W - 20 - 10 - 12;
+  const char* lq[5];
+  const char* lr[3];
+  for (int i = 0; i < nq; i++) lq[i] = tr(QN[i]);
+  for (int i = 0; i < 3; i++) lr[i] = tr(RN[i]);
+  int wq[5], wr[3];
+  const lgfx::IFont* f = &fS;
+  for (int pass = 0; pass < 4; pass++) {
+    f = pass < 3 ? &fS : &fT;
+    int pad = pass == 0 ? 22 : pass == 1 ? 16 : 12, need = 0;
+    for (int i = 0; i < nq; i++) need += wq[i] = width(g, f, lq[i]) + pad;
+    for (int i = 0; i < 3; i++) need += wr[i] = width(g, f, lr[i]) + pad;
+    if (need <= room) break;
   }
-  int extra = avail > need ? (avail - need) / nb : 0;
-  for (int i = 0, x = 10; i < nb; i++) {
-    bool on = i < nq ? ui.histQ == i : ui.histRange == i - nq;
-    if (i == nq) x = W - 10 - [&] { int r = 0; for (int k = nq; k < nb; k++) r += bw[k] + extra; return r + 2 * gap; }();
-    button(g, x, 8, bw[i] + extra, 36, lb[i], i < nq ? A_HIST_Q : A_HIST_RANGE, i < nq ? i : i - nq,
-           on ? B_MAIN : B_SOFT, f);
-    x += bw[i] + extra + gap;
-  }
+  segmented(g, 10, 10, 38, lq, wq, nq, ui.histQ, A_HIST_Q, f);
+  int w2 = 6 + wr[0] + wr[1] + wr[2];
+  segmented(g, W - 10 - w2, 10, 38, lr, wr, 3, ui.histRange, A_HIST_RANGE, f);
 
-  const int y1 = 214;
-  if (!graph(g, ui.histQ, ui.histRange, 52, W - 14, 58, y1, in)) {
-    text(g, &fM, W / 2, 120, tr("No history yet"), DIM, textdatum_t::middle_center);
-    text(g, &fS, W / 2, 148, tr("A point is saved every 5 minutes."), DIM, textdatum_t::middle_center, W - 40);
+  card(g, 10, 56, W - 20, 200, EDGE);
+  const int y1 = 198;
+  if (!graph(g, ui.histQ, ui.histRange, 58, W - 26, 70, y1, in)) {
+    text(g, &fSM, W / 2, 140, tr("No history yet"), DIM, textdatum_t::middle_center);
+    text(g, &fT, W / 2, 166, tr("A point is saved every 5 minutes."), DIM, textdatum_t::middle_center, W - 60);
     return;
   }
   // a line about the period
@@ -495,118 +764,231 @@ void history(lgfx::LovyanGFX& g, const Ui& ui, const Info& in, bool sun) {
     }
   }
   // the middle font if it fits, else the small one
-  text(g, width(g, &fM, t) <= W - 30 ? &fM : &fS, W / 2, y1 + 26, t, INK, textdatum_t::top_center, W - 30);
+  text(g, width(g, &fS, t) <= W - 44 ? &fS : &fT, W / 2, 242, t, INK, textdatum_t::baseline_center, W - 44);
 }
 
 // ------------------------------------------------------------- solar ----
 
-// The solar chargers together: what they give now and today on the left, the last 24 hours on
-// the right. A tap on the graph opens it on the history page.
+// The solar chargers together: what they give now and today on the left, each charger at the
+// bottom, the last 24 hours on the right. A tap on the graph opens it on the history page.
 void solarPage(lgfx::LovyanGFX& g, const scr::Dev* d, int n, const Info& in) {
   char t[96], u[32], v[32];
-  const int lx = HOME_LX, base = HOME_BASE;
   scr::Solar so = scr::solar(d, n);
-  label(g, lx, 24, tr("Solar"));
+  const int lx = 22, lr = 174, lw = lr - lx;
+  const bool on = so.liveUnits && so.hasW && so.watts >= 1;
+  card(g, 10, 12, 176, 244, on ? ACC : EDGE);
+  icon(g, ICON_SUN14, lx, 21, INK);
+  if (so.units > 1) snprintf(t, sizeof(t), tr("Solar · %d chargers"), so.units);
+  else snprintf(t, sizeof(t), "%s", tr("Solar"));
+  text(g, &fT, lx + 20, 28, t, DIM, textdatum_t::middle_left, lw - 20);
   if (!so.liveUnits) {
-    bigNumber(g, lx, base, "–", "W", DIM);
+    figure(g, &fB, lx - 1, 84, "–", "", FAINT, UNIT, lw);
   } else {
-    if (*so.state) label(g, lx, 46, so.state, so.charging ? OK : DIM);
     if (so.hasW) scr::fmt(t, sizeof(t), true, so.watts, 0, "");
     else snprintf(t, sizeof(t), "–");
-    bigNumber(g, lx, base, t, "W", so.hasW && so.watts >= 1 ? INK : DIM);
+    figure(g, &fB, lx - 1, 84, t, "W", on ? INK : FAINT, UNIT, lw);
+    if (*so.state) {
+      g.fillSmoothCircle(lx + 4, 103, 4, so.charging ? OK : FAINT);
+      text(g, &fTB, lx + 14, 108, so.state, so.charging ? OK : DIM, textdatum_t::baseline_left, lw - 14);
+    }
+  }
+  g.drawFastHLine(lx, 120, lw, GRID);
+  if (so.liveUnits) {
     if (so.hasA) {
-      scr::fmt(u, sizeof(u), true, so.amps, 1, "A");
-      snprintf(t, sizeof(t), tr("To battery %s"), u);
-      text(g, width(g, &fM, t) <= 204 ? &fM : &fS, lx, base + 14, t, so.charging ? OK : DIM, textdatum_t::top_left, 204);
+      amps(u, sizeof(u), so.amps);
+      snprintf(v, sizeof(v), "%s A", u);
+      text(g, &fT, lx, 142, tr("To battery"), DIM, textdatum_t::baseline_left, lw - 60);
+      text(g, &fT, lr, 142, v, INK, textdatum_t::baseline_right);
     }
     if (so.hasYield) {
       energy(u, sizeof(u), so.yieldKWh * 1000);
-      snprintf(t, sizeof(t), tr("Today %s"), u);
-      text(g, width(g, &fM, t) <= 204 ? &fM : &fS, lx, base + 40, t, INK, textdatum_t::top_left, 204);
+      text(g, &fT, lx, 163, tr("Today"), DIM, textdatum_t::baseline_left, lw - 70);
+      text(g, &fT, lr, 163, u, INK, textdatum_t::baseline_right);
     }
   }
-  if (*so.problem) text(g, &fS, lx, base + 68, so.problem, levelColor(so.level), textdatum_t::top_left, 200);
-  else if (so.units > 1) {
-    snprintf(t, sizeof(t), tr("%d solar chargers"), so.units);
-    text(g, &fS, lx, base + 68, t, DIM, textdatum_t::top_left, 200);
+  // at the bottom: a fault, or each charger with what it gives now
+  if (*so.problem) {
+    wrap(g, &fT, lx, 222, so.problem, levelColor(so.level), lw, 16);
+  } else if (so.units > 1) {
+    const scr::Dev* list[3];
+    int k = 0;
+    for (int i = 0; i < n && k < 3; i++)
+      if (d[i].rt == vble::REC_SOLAR) list[k++] = &d[i];
+    for (int i = 0; i < k; i++) {
+      int y = 244 - 20 * (k - 1 - i);
+      double w;
+      bool has = scr::live(*list[i]) && scr::get(*list[i], "/Yield/Power", w);
+      scr::fmt(u, sizeof(u), has, has ? w : 0, 0, "W");
+      int uw = width(g, &fT, u);
+      text(g, &fT, lx, y, list[i]->name, DIM, textdatum_t::baseline_left, lw - uw - 8);
+      text(g, &fT, lr, y, u, INK, textdatum_t::baseline_right);
+    }
   }
 
-  g.drawFastVLine(240, 26, CH - 52, LINE);
-
   // the last 24 hours from the history
-  const int gx0 = 296, gx1 = W - 16, gy0 = 56, gy1 = 190;
-  label(g, 262, 24, tr("Last 24 h"));
-  if (graph(g, hist::Q_PV, 0, gx0, gx1, gy0, gy1, in)) {
+  const int gx0 = 209, gx1 = 457, gy0 = 44, gy1 = 188;
+  card(g, 196, 12, 274, 244, EDGE);
+  text(g, &fT, gx0, 28, tr("Last 24 h"), DIM, textdatum_t::middle_left);
+  text(g, &fT, gx1, 28, "W", DIM, textdatum_t::middle_right);
+  if (graph(g, hist::Q_PV, 0, gx0, gx1, gy0, gy1, in, true)) {
     energy(u, sizeof(u), hs.pvWh);
     scr::fmt(v, sizeof(v), true, hs.pvPeak, 0, "W");
     snprintf(t, sizeof(t), tr("%s · peak %s"), u, v);
-    text(g, &fS, (262 + gx1) / 2, gy1 + 26, t, INK, textdatum_t::top_center, gx1 - 262);
+    text(g, &fS, (gx0 + gx1) / 2, 244, t, INK, textdatum_t::baseline_center, gx1 - gx0);
   } else {
-    text(g, &fS, (262 + gx1) / 2, 110, tr("No history yet"), DIM, textdatum_t::middle_center, gx1 - 262);
+    text(g, &fT, (gx0 + gx1) / 2, 120, tr("No history yet"), DIM, textdatum_t::middle_center, gx1 - gx0);
   }
-  reg(250, 40, W - 250, gy1 + 40 - 40, A_SOLAR_GRAPH);
+  reg(196, 12, 274, 244, A_SOLAR_GRAPH, 0, true);
 }
 
 // ------------------------------------------------------------- menu ----
 
-void header(lgfx::LovyanGFX& g, const char* title, bool back = true) {
-  int x = 22;
+// ‹ Back and the title; gives where the title ends at the right
+void header(lgfx::LovyanGFX& g, const char* title, int right = W - 10, bool back = true) {
+  int x = 10;
   if (back) {
-    button(g, 10, 8, 112, 38, tr("‹ Back"), A_BACK, 0, B_QUIET);
-    x = 138;
+    char b[40];
+    snprintf(b, sizeof(b), "%s", tr("‹ Back"));
+    int bw = width(g, &fSM, b) + 26;
+    if (bw < 72) bw = 72;
+    button(g, 10, 10, bw, 32, b, A_BACK);
+    x = 10 + bw + 10;
   }
-  text(g, &fM, x, 27, title, INK, textdatum_t::middle_left, W - x - 20);
+  text(g, &fH2, x, 27, title, INK, textdatum_t::middle_left, right - x - 10);
 }
 
-// − value + at x, w wide
-void stepper(lgfx::LovyanGFX& g, int x, int y, int h, const char* value, Act dn, Act up, int w = 150) {
-  const int bw = 42, mid = w - 2 * bw - 6;
-  button(g, x, y, bw, h, "−", dn, 0, B_SOFT, &fL);
-  const lgfx::IFont* f = width(g, &fM, value) <= mid ? &fM : &fS;
-  text(g, f, x + w / 2, y + h / 2 + 1, value, INK, textdatum_t::middle_center, mid);
-  button(g, x + w - bw, y, bw, h, "+", up, 0, B_SOFT, &fL);
+// Up and down at x, when the list does not fit; gives where they begin
+int listArrows(lgfx::LovyanGFX& g, const Ui& ui, int total, int rows, int right) {
+  if (total <= rows) return right;
+  iconButton(g, right - 32, 10, 32, 32, ICON_DOWN12, A_DOWN, ui.scroll + rows < total);
+  iconButton(g, right - 72, 10, 32, 32, ICON_UP12, A_UP, ui.scroll > 0);
+  return right - 72;
 }
 
-// Up and down in the header, when the list does not fit
-void listArrows(lgfx::LovyanGFX& g, const Ui& ui, int total, int rows, int x) {
-  if (total <= rows) return;
-  button(g, x, 8, 44, 38, "↑", A_UP, 0, B_SOFT, &fM, ui.scroll > 0);
-  button(g, x + 48, 8, 44, 38, "↓", A_DOWN, 0, B_SOFT, &fM, ui.scroll + rows < total);
-}
+void dot(lgfx::LovyanGFX& g, int x, int y, uint32_t c) { g.fillSmoothCircle(x, y, 4, c); }
 
-void dot(lgfx::LovyanGFX& g, int x, int y, scr::Level l) {
-  if (l >= scr::L_WARN) g.fillCircle(x, y, 4, levelColor(l));
+// A dark note over the page, as "Restarting …"
+void toast(lgfx::LovyanGFX& g, const char* msg, int y, int h) {
+  g.fillSmoothRoundRect(40, y, W - 80, h, 8, INK);
+  text(g, &fSM, W / 2, y + h / 2 + 1, msg, CARD, textdatum_t::middle_center, W - 100);
 }
 
 // Every device with its state and values, like the Cerbo's device list
 void menuList(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n) {
-  const int bs = 156, ba = 128, xs = W - 10 - bs, xa = xs - 8 - ba;
-  button(g, xs, 8, bs, 38, tr("Settings"), A_SETTINGS);
-  button(g, xa, 8, ba, 38, tr("+ Add"), A_ADD, 0, B_MAIN, nullptr, !demoNow);
-  const int top = 54, rowH = 53, rows = (CH - top) / rowH;
-  listArrows(g, ui, n, rows, xa - 8 - 92);
-  if (n <= rows) text(g, &fM, 22, 27, tr("Devices"), INK, textdatum_t::middle_left, xa - 40);
-  hairline(g, top);
+  const int top = 52, rowH = 38, step = 44, rows = (CH - top + step - rowH) / step;
+  int bs = width(g, &fSM, tr("Settings")) + 28, ba = width(g, &fSM, tr("+ Add")) + 28;
+  if (bs < 84) bs = 84;
+  if (ba < 66) ba = 66;
+  const int xs = W - 10 - bs, xa = xs - 8 - ba;
+  button(g, xs, 10, bs, 32, tr("Settings"), A_SETTINGS);
+  button(g, xa, 10, ba, 32, tr("+ Add"), A_ADD, 0, B_MAIN, nullptr, !demoNow);
+  int right = listArrows(g, ui, n, rows, xa - 8);
+  int tw = width(g, &fH2, tr("Devices"));
+  text(g, &fH2, 10, 27, tr("Devices"), INK, textdatum_t::middle_left, right - 20);
+  if (n && 10 + tw + 8 + 20 < right - 8) {
+    char c[8];
+    snprintf(c, sizeof(c), "%d", n);
+    text(g, &fS, 10 + tw + 8, 28, c, DIM, textdatum_t::middle_left);
+  }
   if (!n) {
-    text(g, &fM, W / 2, 130, tr("No devices yet"), DIM, textdatum_t::middle_center);
-    text(g, &fS, W / 2, 158, tr("Tap + Add"), DIM, textdatum_t::middle_center, W - 40);
+    card(g, 10, top, W - 20, 110, CARD);
+    text(g, &fSM, W / 2, top + 40, tr("No devices yet"), DIM, textdatum_t::middle_center);
+    text(g, &fT, W / 2, top + 66, tr("Tap + Add"), DIM, textdatum_t::middle_center, W - 40);
   }
   for (int r = 0; r < rows && ui.scroll + r < n; r++) {
-    int i = ui.scroll + r, y = top + r * rowH;
+    int i = ui.scroll + r, y = top + r * step;
     scr::Summary s = scr::summary(d[i]);
-    dot(g, 26, y + 17, s.level);
-    int hw = width(g, &fM, s.head);
-    text(g, &fM, 38, y + 7, d[i].name, INK, textdatum_t::top_left, W - 58 - hw - 24);
-    text(g, &fM, W - 22, y + 7, s.head, levelColor(s.level, INK), textdatum_t::top_right);
-    text(g, &fS, 38, y + 31, s.line, s.level >= scr::L_WARN ? levelColor(s.level) : DIM, textdatum_t::top_left,
-         W - 60);
-    hairline(g, y + rowH);
-    reg(0, y, W, rowH, A_DEV, i);
+    card(g, 10, y, W - 20, rowH, CARD);
+    dot(g, 26, y + rowH / 2, levelColor(s.level, OK));
+    const uint32_t hc = s.level >= scr::L_WARN ? levelColor(s.level) : INK;
+    int hw = width(g, &fS, s.head);
+    text(g, &fS, W - 36, y + rowH / 2 + 1, s.head, hc, textdatum_t::middle_right, 150);
+    if (hw > 150) hw = 150;
+    text(g, &fS, W - 22, y + rowH / 2, "›", FAINT, textdatum_t::middle_center);
+    text(g, &fSM, 41, y + 17, d[i].name, INK, textdatum_t::baseline_left, W - 36 - hw - 12 - 41);
+    text(g, &fT, 41, y + 32, s.line, s.level >= scr::L_WARN ? levelColor(s.level) : DIM, textdatum_t::baseline_left,
+         W - 36 - hw - 12 - 41);
+    reg(10, y, W - 20, rowH, A_DEV, i, true);
   }
-  if (*ui.msg) {
-    g.fillRoundRect(40, CH - 48, W - 80, 40, 10, INK);
-    text(g, &fS, W / 2, CH - 28, ui.msg, BG, textdatum_t::middle_center, W - 100);
+  if (*ui.msg) toast(g, ui.msg, CH - 50, 40);
+}
+
+// The values of one device in cells, as on its page
+struct Cell { const char* k; char v[32]; const char* u; uint32_t c; };
+int cells(const scr::Dev& x, const scr::Summary& s, Cell* out) {
+  int k = 0;
+  double v;
+  auto add = [&](const char* label, const char* path, int dec, const char* unit, bool sign = false) {
+    if (k >= 6 || !scr::get(x, path, v)) return;
+    Cell& c = out[k++];
+    c.k = tr(label), c.u = unit, c.c = INK;
+    char num[28];
+    scr::fmt(num, sizeof(num), true, v, dec, "");
+    if (sign && v >= 0.5 * pow(10, -dec)) snprintf(c.v, sizeof(c.v), "+%s", num), c.c = OK;
+    else snprintf(c.v, sizeof(c.v), "%s", num);
+  };
+  auto put = [&](const char* label, const char* val, uint32_t col) {
+    if (k >= 6) return;
+    Cell& c = out[k++];
+    c.k = tr(label), c.u = "", c.c = col;
+    snprintf(c.v, sizeof(c.v), "%s", val);
+  };
+  const uint32_t sc = levelColor(s.level, INK);
+  switch (x.rt) {
+    case vble::REC_BATTERY_MONITOR: {
+      add("State of charge", "/Soc", 0, "%");
+      add("Voltage", "/Dc/0/Voltage", 2, "V");
+      add("Current", "/Dc/0/Current", 1, "A", true);
+      add("Consumed", "/ConsumedAmphours", 1, "Ah");
+      char t[32];
+      if (scr::get(x, "/TimeToGo", v)) duration(t, sizeof(t), scr::ttgRounded(v));
+      else snprintf(t, sizeof(t), "—");
+      put("Time to go", t, INK);
+      int before = k;
+      add("Starter battery", "/Dc/1/Voltage", 2, "V");
+      if (k == before) add("Temperature", "/Dc/0/Temperature", 0, "°C");
+      if (k == before) add("Midpoint", "/Dc/0/MidVoltageDeviation", 1, "%");
+      if (k == before) put("State", s.head, sc);
+      break;
+    }
+    case vble::REC_ORION_XS:
+      put("State", s.head, sc);
+      add("Output", "/Dc/0/Voltage", 2, "V");
+      add("Current", "/Dc/0/Current", 1, "A");
+      add("Input", "/Dc/In/V", 2, "V");
+      add("Input current", "/Dc/In/I", 1, "A");
+      break;
+    case vble::REC_DCDC:
+      put("State", s.head, sc);
+      add("Input", "/Dc/In/V", 2, "V");
+      add("Output", "/Dc/0/Voltage", 2, "V");
+      break;
+    case vble::REC_SOLAR:
+      put("State", s.head, sc);
+      add("PV power", "/Yield/Power", 0, "W");
+      add("Voltage", "/Dc/0/Voltage", 2, "V");
+      add("Current", "/Dc/0/Current", 1, "A");
+      add("Today", "/History/Daily/0/Yield", 2, "kWh");
+      add("Load", "/Load/I", 1, "A");
+      break;
+    case 0:
+      put("State", s.head, sc);
+      break;
+    default:  // batteries, chargers, inverters, meters: what they send
+      put("State", s.head, sc);
+      add("State of charge", "/Soc", 0, "%");
+      add("Voltage", "/Dc/0/Voltage", 2, "V");
+      add("Current", "/Dc/0/Current", 1, "A", true);
+      add("Temperature", "/Dc/0/Temperature", 0, "°C");
+      add("Consumed", "/ConsumedAmphours", 1, "Ah");
+      add("AC output", "/Ac/Out/L1/V", 0, "V");
+      add("AC current", "/Ac/Out/L1/I", 1, "A");
+      add("AC power", "/Ac/Out/L1/S", 0, "VA");
+      add("AC input", "/Ac/In/L1/I", 1, "A");
+      add("Starter battery", "/Dc/1/Voltage", 2, "V");
+      break;
   }
+  return k;
 }
 
 void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n) {
@@ -615,163 +997,170 @@ void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n) {
     return;
   }
   const scr::Dev& x = d[ui.sel];
-  header(g, x.name);
-  hairline(g, 54);
-  char t[96];
+  char t[96], ago[32];
   scr::Summary s = scr::summary(x);
-  int y = 54;
-  const int rh = x.rt == vble::REC_BATTERY_MONITOR ? 34 : 38;
-  auto line = [&](const char* k, const char* v, uint32_t c) {
-    text(g, &fS, 22, y + rh / 2 - 8, k, DIM, textdatum_t::top_left);
-    text(g, &fM, 160, y + rh / 2 - 10, v, c, textdatum_t::top_left, W - 180);
-    y += rh;
-    hairline(g, y);
-  };
-  line(tr("Type"), typeName(x.rt), INK);
-  line(tr("State"), s.head, levelColor(s.level, INK));
-  bool shuntPage = x.rt == vble::REC_BATTERY_MONITOR;
-  if (shuntPage) {  // one row less: room for its two settings
-    char ago[32];
-    uint32_t sec = x.heard / 1000;
-    if (x.heard == scr::NEVER) snprintf(ago, sizeof(ago), "%s", tr("Not since start"));
-    else if (sec < 90) snprintf(ago, sizeof(ago), tr("%u s ago"), (unsigned)sec);
-    else snprintf(ago, sizeof(ago), tr("%u min ago"), (unsigned)((sec + 30) / 60));
-    if (x.heard == scr::NEVER) snprintf(t, sizeof(t), "%s", ago);
-    else snprintf(t, sizeof(t), "%d dBm · %s", x.rssi, ago);
-    line(tr("Last heard"), t, x.heard == scr::NEVER ? WARN : INK);
-  } else if (x.heard != scr::NEVER) {
-    snprintf(t, sizeof(t), "%d dBm", x.rssi);
-    line(tr("Signal"), t, x.rssi < -88 ? WARN : INK);
-    uint32_t sec = x.heard / 1000;
-    if (sec < 90) snprintf(t, sizeof(t), tr("%u s ago"), (unsigned)sec);
-    else snprintf(t, sizeof(t), tr("%u min ago"), (unsigned)((sec + 30) / 60));
-    line(tr("Last heard"), t, INK);
-  } else {
-    line(tr("Last heard"), tr("Not since start"), WARN);
+  // Delete at the right of the header; pressed once it asks again, in red
+  int right = W - 10;
+  if (!demoNow) {  // a made-up device cannot be deleted
+    const char* dl = tr(ui.armed ? "Tap again to delete" : "Delete");
+    int dw = width(g, &fSM, dl) + 28;
+    button(g, W - 10 - dw, 10, dw, 32, dl, A_DELETE, 0, ui.armed ? B_ALERT : B_DANGER);
+    right = W - 10 - dw - 8;
   }
-  text(g, &fS, 22, y + 12, s.line, s.level >= scr::L_WARN ? levelColor(s.level) : DIM, textdatum_t::top_left,
-       W - 44);
-  if (shuntPage) {
-    y += 30;
-    hairline(g, y);
-    // the overview says the battery is idle while the current, either way, is below this
-    text(g, &fM, 22, y + 19, tr("Idle below"), INK, textdatum_t::middle_left, 200);
-    scr::fmt(t, sizeof(t), true, ui.idleTenths / 10.0, 1, "A");
-    stepper(g, 230, y + 3, 32, t, A_IDLE_DN, A_IDLE_UP, 186);
-    y += 38;
-    hairline(g, y);
-    // a beep and the voice under this state of charge
-    text(g, &fM, 22, y + 19, tr("Alarm below"), INK, textdatum_t::middle_left, 200);
-    if (ui.alarmSoc) snprintf(t, sizeof(t), "%u %%", (unsigned)ui.alarmSoc);
-    else snprintf(t, sizeof(t), "%s", tr("Off"));
-    stepper(g, 230, y + 3, 32, t, A_ALARM_DN, A_ALARM_UP, 186);
+  header(g, x.name, right);
+  // the values in cells, three to a row
+  Cell c[6];
+  int k = cells(x, s, c);
+  const int cw = 148, ch = 56, gap = 8;
+  for (int i = 0; i < k; i++) {
+    int cx = 10 + (i % 3) * (cw + gap), cy = 52 + (i / 3) * (ch + gap);
+    card(g, cx, cy, cw, ch, CARD);
+    text(g, &fT, cx + 10, cy + 15, c[i].k, DIM, textdatum_t::middle_left, cw - 20);
+    int vw = width(g, &fR, c[i].v);
+    if (vw > cw - 20) {
+      text(g, &fS, cx + 10, cy + 42, c[i].v, c[i].c, textdatum_t::baseline_left, cw - 20);
+    } else {
+      text(g, &fR, cx + 10, cy + 43, c[i].v, c[i].c, textdatum_t::baseline_left);
+      if (*c[i].u) text(g, &fT, cx + 10 + vw + 1, cy + 43, c[i].u, UNIT, textdatum_t::baseline_left);
+    }
   }
-  if (demoNow) return;  // a made-up device cannot be deleted
-  g.fillRect(W - 10 - 190, 0, 200, 52, BG);  // Delete in the header, over the end of a long name
-  button(g, W - 10 - 186, 8, 186, 38, tr(ui.armed ? "Tap again to delete" : "Delete"), A_DELETE, 0,
-         ui.armed ? B_MAIN : B_DANGER);
+  int y = 52 + ((k + 2) / 3) * (ch + gap);
+  if (x.rt == vble::REC_BATTERY_MONITOR) {
+    // the overview says the battery is idle while the current, either way, is below this; and a
+    // beep and the voice under this state of charge
+    const int bw = (W - 20 - gap) / 2;
+    for (int j = 0; j < 2; j++) {
+      int bx = 10 + j * (bw + gap);
+      card(g, bx, y, bw, 54, CARD);
+      if (j == 0) scr::fmt(t, sizeof(t), true, ui.idleTenths / 10.0, 1, "A");
+      else if (ui.alarmSoc) snprintf(t, sizeof(t), "%u %%", (unsigned)ui.alarmSoc);
+      else snprintf(t, sizeof(t), "%s", tr("Off"));
+      const int sw = 32 + 58 + 32;
+      text(g, &fT, bx + 10, y + 27, tr(j == 0 ? "Idle below" : "Alarm below"), DIM, textdatum_t::middle_left,
+           bw - sw - 24);
+      stepper(g, bx + bw - 8 - sw, y + 11, t, j == 0 ? A_IDLE_DN : A_ALARM_DN, j == 0 ? A_IDLE_UP : A_ALARM_UP, 58);
+    }
+  } else if (*s.line && (s.level != scr::L_OK || k <= 1)) {  // a message; the values are in the cells
+    wrap(g, &fS, 14, y + 18, s.line, s.level >= scr::L_WARN ? levelColor(s.level) : DIM, W - 28, 20);
+  }
+  // how it is heard, and what it is
+  uint32_t sec = x.heard / 1000;
+  if (x.heard == scr::NEVER) snprintf(t, sizeof(t), "%s", tr("Not heard since start"));
+  else {
+    if (x.heard < 10000) scr::fmt(ago, sizeof(ago), true, x.heard / 1000.0, 1, "s");
+    else if (sec < 90) snprintf(ago, sizeof(ago), "%u s", (unsigned)sec);
+    else snprintf(ago, sizeof(ago), "%u min", (unsigned)((sec + 30) / 60));
+    snprintf(t, sizeof(t), tr("Signal %d dBm · heard %s ago"), x.rssi, ago);
+  }
+  const char* tn = typeName(x.rt);
+  int tw = width(g, &fT, tn);
+  text(g, &fT, 12, 252, t, x.heard == scr::NEVER || x.rssi < -88 ? WARN : DIM, textdatum_t::baseline_left,
+       W - 24 - tw - 12);
+  text(g, &fT, W - 12, 252, tn, DIM, textdatum_t::baseline_right);
 }
 
 void menuSettings(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   char t[96], v[32];
-  header(g, tr("Settings"));
   // the demo mode: made-up devices and history, to show the display without a boat
   const char* dl = tr(in.demo ? "End demo" : "Demo");
-  int dw = width(g, &fM, dl) + 28;
-  g.fillRect(W - 14 - dw, 0, dw + 14, 52, BG);
-  button(g, W - 10 - dw, 8, dw, 38, dl, A_DEMO, 0, in.demo ? B_MAIN : B_SOFT);
-  hairline(g, 54);
+  int dw = width(g, &fSM, dl) + 28;
+  if (dw < 68) dw = 68;
+  button(g, W - 10 - dw, 10, dw, 32, dl, A_DEMO, 0, in.demo ? B_MAIN : B_SOFT);
+  header(g, tr("Settings"), W - 10 - dw - 8);
+  const int top = 50, rh = 42, x0 = 22, xr = W - 22;
+  card(g, 10, top, W - 20, 5 * rh, CARD);
+  for (int i = 1; i < 5; i++) g.drawFastHLine(x0, top + i * rh, xr - x0, GRID);
   // WiFi: everything about it is in its own menu
-  int y = 54;
-  text(g, &fM, 22, y + 22, "WiFi", INK, textdatum_t::middle_left);
+  int y = top;
+  text(g, &fS, x0, y + rh / 2 + 1, "WiFi", INK, textdatum_t::middle_left);
   if (in.wifiMode == 1) snprintf(v, sizeof(v), tr("On · %u min"), (unsigned)in.wifiMinutes);
   else snprintf(v, sizeof(v), "%s", tr(in.wifiMode == 2 ? "Always on" : "Off"));
-  if (in.staOk) snprintf(t, sizeof(t), "%s · %s  ›", v, in.staSsid);
-  else snprintf(t, sizeof(t), "%s  ›", v);
-  text(g, &fM, W - 22, y + 22, t, in.wifiMode ? ACC : DIM, textdatum_t::middle_right, W - 130);
-  reg(0, y, W, 44, A_WIFI_OPEN);
-  y += 44;
-  hairline(g, y);
+  if (in.staOk) snprintf(t, sizeof(t), "%s · %s", v, in.staSsid);
+  else snprintf(t, sizeof(t), "%s", v);
+  text(g, &fS, xr - 14, y + rh / 2 + 1, t, in.wifiMode ? ACC : DIM, textdatum_t::middle_right, W - 160);
+  text(g, &fS, xr, y + rh / 2, "›", FAINT, textdatum_t::middle_right);
+  reg(10, y, W - 20, rh, A_WIFI_OPEN);
+  y += rh;
   // NMEA 2000 and language, side by side
-  text(g, &fM, 22, y + 21, "NMEA 2000", INK, textdatum_t::middle_left);
-  text(g, &fM, 226, y + 21, tr(in.n2kOn ? "On" : "Off"), in.n2kOn ? (in.n2kHeard ? ACC : WARN) : DIM,
-       textdatum_t::middle_right);
-  reg(0, y, 240, 42, A_N2K);
-  g.drawFastVLine(240, y + 8, 26, LINE);
-  text(g, &fM, 258, y + 21, tr("Language"), INK, textdatum_t::middle_left);
-  text(g, &fM, W - 22, y + 21, scr::langName(scr::lang), ACC, textdatum_t::middle_right);
-  reg(240, y, 240, 42, A_LANG);
-  y += 42;
-  // three rows alike: a name, − value +, and a button on the right
-  const int sx = 146, sw = 186, bx = 344, bw = W - 20 - bx, rh = 42, bh = 34;
-  auto row = [&](const char* name) {
-    hairline(g, y);
-    text(g, &fM, 22, y + rh / 2, name, INK, textdatum_t::middle_left, sx - 30);
-  };
+  text(g, &fS, x0, y + rh / 2 + 1, "NMEA 2000", INK, textdatum_t::middle_left);
+  toggle(g, 236, y + 8, in.n2kOn, in.n2kOn && !in.n2kHeard ? WARN : ACC);
+  reg(10, y, 290, rh, A_N2K);
+  const char* ln = scr::langName(scr::lang);
+  int lw = width(g, &fS, ln);
+  text(g, &fS, xr - 14, y + rh / 2 + 1, ln, ACC, textdatum_t::middle_right);
+  text(g, &fS, xr - 14 - lw - 8, y + rh / 2 + 1, tr("Language"), INK, textdatum_t::middle_right, 110);
+  text(g, &fS, xr, y + rh / 2, "›", FAINT, textdatum_t::middle_right);
+  reg(300, y, W - 310, rh, A_LANG);
+  y += rh;
+  // three rows alike: a name, − value +, and something on the right
+  const int sx = 168, sv = 88, cx = 356, cw = xr - cx + 4;
+  auto name = [&](const char* s) { text(g, &fS, x0, y + rh / 2 + 1, s, INK, textdatum_t::middle_left, sx - x0 - 8); };
   // light: brightness, and day or night colours
-  row(tr("Light"));
+  name(tr("Light"));
   snprintf(t, sizeof(t), "%u %%", ui.bright);
-  stepper(g, sx, y + 4, bh, t, A_DIM, A_BRIGHT, sw);
-  button(g, bx, y + 4, bw, bh, tr(ui.night ? "Night" : "Day"), A_THEME, 0, ui.night ? B_MAIN : B_SOFT);
+  stepper(g, sx, y + 5, t, A_DIM, A_BRIGHT, sv);
+  {
+    const char* dn[2] = {tr("Day"), tr("Night")};
+    int sw[2] = {(cw - 6) / 2, (cw - 6) - (cw - 6) / 2};
+    segmented(g, cx, y + 5, 32, dn, sw, 2, ui.night ? 1 : 0, A_THEME, &fT);
+  }
   y += rh;
   // the screen goes dark when nobody touches it; and turning the picture
-  row(tr("Screen off"));
+  name(tr("Screen off"));
   if (ui.sleepMin) snprintf(t, sizeof(t), tr("After %u min"), (unsigned)ui.sleepMin);
   else snprintf(t, sizeof(t), "%s", tr("Never"));
-  stepper(g, sx, y + 4, bh, t, A_SLEEP_DN, A_SLEEP_UP, sw);
-  button(g, bx, y + 4, bw, bh, tr("Rotate"), A_FLIP);
+  stepper(g, sx, y + 5, t, A_SLEEP_DN, A_SLEEP_UP, sv);
+  button(g, cx, y + 5, cw, 32, tr("Rotate"), A_FLIP, 0, B_SOFT, &fS);
   y += rh;
   // the voice: how loud, and on or off
-  row(tr("Voice"));
+  name(tr("Voice"));
   snprintf(t, sizeof(t), "%u %%", ui.volume);
-  stepper(g, sx, y + 4, bh, t, A_VOL_DN, A_VOL_UP, sw);
-  if (!in.voiceOk)
-    text(g, &fM, bx + bw / 2, y + rh / 2, tr("No sound"), DIM, textdatum_t::middle_center, bw);
-  else
-    button(g, bx, y + 4, bw, bh, tr(ui.voice ? "On" : "Off"), A_VOICE, 0, ui.voice ? B_MAIN : B_SOFT);
-  if (*ui.msg) {  // e.g. "Restarting …"
-    g.fillRoundRect(60, 96, W - 120, 60, 12, INK);
-    text(g, &fM, W / 2, 126, ui.msg, BG, textdatum_t::middle_center, W - 140);
+  stepper(g, sx, y + 5, t, A_VOL_DN, A_VOL_UP, sv);
+  if (!in.voiceOk) {
+    text(g, &fT, xr, y + rh / 2 + 1, tr("No sound"), DIM, textdatum_t::middle_right, cw);
+  } else {
+    toggle(g, xr - 46, y + 8, ui.voice, ACC);
+    reg(cx, y, W - 10 - cx, rh, A_VOICE);
   }
+  if (*ui.msg) toast(g, ui.msg, 110, 56);  // e.g. "Restarting …"
 }
 
-// WiFi: on or off, the network for internet, our own network, and updates from GitHub
+// WiFi: on or off, the network for internet, our own network, and updates
 void menuWifi(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   char t[128], v[48];
   header(g, "WiFi");
-  hairline(g, 54);
-  int y = 54;
   // off, on for a while, always
-  const int sw = (W - 40 - 16) / 3;
   if (in.wifiMode == 1) snprintf(v, sizeof(v), tr("On · %u min"), (unsigned)in.wifiMinutes);
   else snprintf(v, sizeof(v), "%s", tr("On 30 min"));
-  button(g, 20, y + 6, sw, 34, tr("Off"), A_WIFI_MODE, 0, in.wifiMode == 0 ? B_MAIN : B_SOFT);
-  button(g, 20 + sw + 8, y + 6, sw, 34, v, A_WIFI_MODE, 1, in.wifiMode == 1 ? B_MAIN : B_SOFT);
-  button(g, 20 + 2 * (sw + 8), y + 6, sw, 34, tr("Always on"), A_WIFI_MODE, 2, in.wifiMode == 2 ? B_MAIN : B_SOFT);
-  y += 46;
-  hairline(g, y);
+  {
+    const char* lb[3] = {tr("Off"), v, tr("Always on")};
+    const int sw = (W - 20 - 6) / 3;
+    int ws[3] = {sw, sw, W - 20 - 6 - 2 * sw};
+    segmented(g, 10, 50, 36, lb, ws, 3, in.wifiMode, A_WIFI_MODE, &fS);
+  }
+  const int top = 94, rh = 54, x0 = 22, bw = 120, bx = W - 22 - bw;
+  card(g, 10, top, W - 20, 3 * rh, CARD);
+  for (int i = 1; i < 3; i++) g.drawFastHLine(x0, top + i * rh, W - 2 * x0, GRID);
+  int y = top;
   // the network for internet (a marina's or home WiFi)
-  const int cb = 128;
-  text(g, &fM, 22, y + 7, "Internet", INK, textdatum_t::top_left);
+  text(g, &fSM, x0, y + 23, "Internet", INK, textdatum_t::baseline_left);
   uint32_t col = DIM;
   if (!in.staWanted) snprintf(t, sizeof(t), "%s", tr("No network chosen"));
   else if (in.staOk) snprintf(t, sizeof(t), tr("%s · connected · %s"), in.staSsid, in.ip), col = OK;
   else if (!in.wifiMode) snprintf(t, sizeof(t), tr("%s · WiFi is off"), in.staSsid);
   else snprintf(t, sizeof(t), "%s · %s", in.staSsid, tr("Connecting …")), col = WARN;
-  text(g, &fS, 22, y + 33, t, col, textdatum_t::top_left, W - 44 - cb - 10);
-  button(g, W - 20 - cb, y + 10, cb, 34, tr("Choose"), A_NETS);
-  y += 54;
-  hairline(g, y);
+  text(g, &fT, x0, y + 41, t, col, textdatum_t::baseline_left, bx - x0 - 10);
+  button(g, bx, y + 11, bw, 32, tr("Choose"), A_NETS);
+  y += rh;
   // our own network, for a phone
-  text(g, &fM, 22, y + 5, tr("Own network"), INK, textdatum_t::top_left);
+  text(g, &fSM, x0, y + 23, tr("Own network"), INK, textdatum_t::baseline_left);
   if (in.apOn) snprintf(t, sizeof(t), tr("%s · password %s · 192.168.4.1"), in.apSsid, in.apPass);
   else snprintf(t, sizeof(t), "%s", tr("Off now. On while WiFi is on for 30 min."));
-  text(g, &fS, 22, y + 29, t, in.apOn ? ACC : DIM, textdatum_t::top_left, W - 44);
-  y += 52;
-  hairline(g, y);
-  // updates from GitHub
+  text(g, &fT, x0, y + 41, t, in.apOn ? ACC : DIM, textdatum_t::baseline_left, W - 2 * x0);
+  y += rh;
+  // updates, online
   snprintf(t, sizeof(t), tr("Version %s"), in.fw);
-  text(g, &fM, 22, y + 7, t, INK, textdatum_t::top_left);
+  text(g, &fSM, x0, y + 23, t, INK, textdatum_t::baseline_left);
   col = DIM;
   if (*in.updErr) snprintf(t, sizeof(t), "%s", tr(in.updErr)), col = BAD;
   else if (*in.latest && in.newer) snprintf(t, sizeof(t), tr("Version %s is available"), in.latest), col = ACC;
@@ -779,47 +1168,47 @@ void menuWifi(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   else if (!in.staWanted) snprintf(t, sizeof(t), "%s", tr("Choose a network with internet first."));
   else if (in.inet == 0) snprintf(t, sizeof(t), "%s", tr("No internet")), col = WARN;
   else snprintf(t, sizeof(t), "%s", tr("Not checked yet"));
-  text(g, &fS, 22, y + 33, t, col, textdatum_t::top_left, W - 44 - cb - 10);
+  text(g, &fT, x0, y + 41, t, col, textdatum_t::baseline_left, bx - x0 - 10);
   if (*in.latest && in.newer) {
     snprintf(v, sizeof(v), tr("Install %s"), in.latest);
-    button(g, W - 20 - cb, y + 10, cb, 34, v, A_UPD_INSTALL, 0, B_MAIN);
+    button(g, bx, y + 11, bw, 32, v, A_UPD_INSTALL, 0, B_MAIN);
   } else {
-    button(g, W - 20 - cb, y + 10, cb, 34, tr("Check"), A_UPD_CHECK, 0, B_SOFT, nullptr, in.staWanted);
+    button(g, bx, y + 11, bw, 32, tr("Check"), A_UPD_CHECK, 0, B_SOFT, nullptr, in.staWanted);
   }
-  if (*ui.msg) {  // e.g. "Restarting …" or an error
-    g.fillRoundRect(40, 96, W - 80, 76, 12, INK);
-    text(g, &fM, W / 2, 134, ui.msg, BG, textdatum_t::middle_center, W - 100);
-  }
+  if (*ui.msg) toast(g, ui.msg, 100, 70);  // e.g. "Restarting …" or an error
 }
 
 // four bars for the signal
 void bars(lgfx::LovyanGFX& g, int x, int y, int rssi) {
   int n = rssi >= -55 ? 4 : rssi >= -65 ? 3 : rssi >= -75 ? 2 : 1;
-  for (int i = 0; i < 4; i++) g.fillRect(x + i * 7, y - 5 - i * 4, 5, 5 + i * 4, i < n ? ACC : LINE);
+  for (int i = 0; i < 4; i++) g.fillRect(x + i * 6, y - 4 - i * 3, 4, 4 + i * 3, i < n ? ACC : EDGE);
 }
 
 // The networks a search found, strongest first
 void menuNets(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
-  const int top = 54, rowH = 52, rows = (CH - top) / rowH, sb = 118;
-  button(g, 10, 8, 112, 38, tr("‹ Back"), A_BACK, 0, B_QUIET);
-  button(g, W - 10 - sb, 8, sb, 38, tr(in.scanning ? "Searching …" : "Search"), A_SCAN, 0, B_SOFT, nullptr,
-         !in.scanning);
-  int xa = W - 10 - sb - 8 - 92;
-  listArrows(g, ui, in.netsN, rows, xa);
-  text(g, &fM, 138, 27, tr("Networks"), INK, textdatum_t::middle_left, (in.netsN > rows ? xa : W - 10 - sb) - 148);
-  hairline(g, top);
-  if (!in.netsN)
-    text(g, &fM, W / 2, 140, tr(in.scanning ? "Searching …" : "No networks found"), DIM, textdatum_t::middle_center);
+  const int top = 52, rowH = 38, step = 44, rows = (CH - top + step - rowH) / step;
+  const char* sl = tr(in.scanning ? "Searching …" : "Search");
+  int sb = width(g, &fSM, sl) + 28;
+  if (sb < 84) sb = 84;
+  button(g, W - 10 - sb, 10, sb, 32, sl, A_SCAN, 0, B_SOFT, nullptr, !in.scanning);
+  int right = listArrows(g, ui, in.netsN, rows, W - 10 - sb - 8);
+  header(g, tr("Networks"), right);
+  if (!in.netsN) {
+    card(g, 10, top, W - 20, 90, CARD);
+    text(g, &fSM, W / 2, top + 45, tr(in.scanning ? "Searching …" : "No networks found"), DIM,
+         textdatum_t::middle_center);
+  }
   for (int r = 0; r < rows && ui.scroll + r < in.netsN; r++) {
-    int i = ui.scroll + r, y = top + r * rowH;
+    int i = ui.scroll + r, y = top + r * step;
     const WifiNet& x = in.nets[i];
     bool cur = in.staWanted && !strcmp(x.ssid, in.staSsid);
-    text(g, &fM, 22, y + 7, x.ssid, INK, textdatum_t::top_left, W - 120);
+    card(g, 10, y, W - 20, rowH, cur ? ACC : CARD);
+    if (cur) g.fillSmoothRoundRect(12, y + 2, W - 24, rowH - 4, 4, CARD);
+    text(g, &fSM, 22, y + 17, x.ssid, INK, textdatum_t::baseline_left, W - 90);
     const char* sub = cur ? (in.staOk ? tr("Connected") : tr("Chosen")) : x.open ? tr("Open, no password") : tr("Password");
-    text(g, &fS, 22, y + 31, sub, cur ? ACC : DIM, textdatum_t::top_left, W - 120);
-    bars(g, W - 52, y + 34, x.rssi);
-    hairline(g, y + rowH);
-    reg(0, y, W, rowH, A_NET, i);
+    text(g, &fT, 22, y + 32, sub, cur ? ACC : DIM, textdatum_t::baseline_left, W - 90);
+    bars(g, W - 46, y + 27, x.rssi);
+    reg(10, y, W - 20, rowH, A_NET, i, true);
   }
 }
 
@@ -829,11 +1218,12 @@ void menuPass(lgfx::LovyanGFX& g, const Ui& ui) {
   snprintf(t, sizeof(t), tr("Password for %s"), ui.ssid);
   header(g, t);
   size_t len = strlen(ui.pass);
-  if (*ui.msg) text(g, &fS, 22, 75, ui.msg, levelColor(ui.msgLevel), textdatum_t::middle_left, W - 44);
-  else if (!len) text(g, &fS, 22, 75, tr("8-63 characters, or none for an open network"), DIM, textdatum_t::middle_left, W - 44);
+  card(g, 10, 50, W - 20, 36, ACC);
+  if (*ui.msg) text(g, &fT, 22, 69, ui.msg, levelColor(ui.msgLevel), textdatum_t::middle_left, W - 44);
+  else if (!len) text(g, &fT, 22, 69, tr("8-63 characters, or none for an open network"), DIM, textdatum_t::middle_left, W - 44);
   else {
     snprintf(t, sizeof(t), "%s_", ui.pass);  // shown as typed: nobody else is looking at the screen
-    text(g, &fM, 22, 75, t, INK, textdatum_t::middle_left, W - 44);
+    text(g, &fS, 22, 69, t, INK, textdatum_t::middle_left, W - 44);
   }
   static const char* const ROWS[4][3] = {
       {"qwertyuiop", "asdfghjkl", "zxcvbnm.-"},
@@ -841,53 +1231,55 @@ void menuPass(lgfx::LovyanGFX& g, const Ui& ui) {
       {"1234567890", "@#$%&*()'", "_=+/:;!?,"},
       {"1234567890", "\"<>[]{}\\|", "^`~.-_:;,"},
   };
-  const int kw = 44, kh = 39, gap = 3, x0 = 6, y0 = 98;
+  const int kw = 43, kh = 39, gap = 4, x0 = 7, y0 = 94;
   const char* const* rs = ROWS[ui.kb < 4 ? ui.kb : 0];
   for (int r = 0; r < 3; r++) {
     int y = y0 + r * (kh + gap), x = x0;
     if (r == 2) {  // shift first on the third row
-      button(g, x, y, kw, kh, "↑", A_KBSHIFT, 0, ui.kb == 1 || ui.kb == 3 ? B_MAIN : B_SOFT, &fM);
+      button(g, x, y, kw, kh, "↑", A_KBSHIFT, 0, ui.kb == 1 || ui.kb == 3 ? B_MAIN : B_SOFT, &fR);
       x += kw + gap;
     }
     for (const char* p = rs[r]; *p; p++, x += kw + gap) {
       char k[2] = {*p, 0};
-      button(g, x, y, kw, kh, k, A_KB, *p, B_SOFT, &fM);
+      button(g, x, y, kw, kh, k, A_KB, *p, B_SOFT, &fR);
     }
-    if (r == 1) button(g, x, y, kw, kh, "←", A_KBDEL, 0, B_SOFT, &fM);
+    if (r == 1) button(g, x, y, kw, kh, "←", A_KBDEL, 0, B_SOFT, &fR);
   }
   int y = y0 + 3 * (kh + gap), wide = 2 * kw + gap, sp = 10 * kw + 9 * gap - 2 * wide - 2 * gap;
-  button(g, x0, y, wide, kh, ui.kb >= 2 ? "abc" : "123", A_KBSYM, 0, B_SOFT, &fM);
-  button(g, x0 + wide + gap, y, sp, kh, "", A_KB, ' ', B_SOFT, &fM);
+  button(g, x0, y, wide, kh, ui.kb >= 2 ? "abc" : "123", A_KBSYM, 0, B_SOFT, &fSM);
+  button(g, x0 + wide + gap, y, sp, kh, "", A_KB, ' ', B_SOFT, &fSM);
   bool ok = len == 0 || (len >= 8 && len <= 63);
-  button(g, x0 + wide + gap + sp + gap, y, wide, kh, "OK", A_KBOK, 0, B_MAIN, &fM, ok);
+  button(g, x0 + wide + gap + sp + gap, y, wide, kh, "OK", A_KBOK, 0, B_MAIN, &fSM, ok);
 }
 
 void menuNear(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
-  header(g, tr("Add device"));
-  const int top = 54, rowH = 53, rows = (CH - top) / rowH;
-  listArrows(g, ui, in.nearN, rows, W - 10 - 92);
-  hairline(g, top);
+  const int top = 52, rowH = 44, step = 50, rows = (CH - top + step - rowH) / step;
+  int right = listArrows(g, ui, in.nearN, rows, W - 10);
+  header(g, tr("Add device"), right);
   if (!in.nearN) {
-    text(g, &fM, W / 2, 112, tr("No new Victron devices heard"), DIM, textdatum_t::middle_center, W - 40);
-    text(g, &fS, W / 2, 142, tr("Turn on Instant readout in VictronConnect"), DIM, textdatum_t::middle_center, W - 40);
-    text(g, &fS, W / 2, 164, tr("and bring the screen closer"), DIM, textdatum_t::middle_center, W - 40);
+    card(g, 10, top, W - 20, 120, CARD);
+    text(g, &fSM, W / 2, top + 34, tr("No new Victron devices heard"), DIM, textdatum_t::middle_center, W - 40);
+    text(g, &fT, W / 2, top + 64, tr("Turn on Instant readout in VictronConnect"), DIM, textdatum_t::middle_center, W - 40);
+    text(g, &fT, W / 2, top + 84, tr("and bring the screen closer"), DIM, textdatum_t::middle_center, W - 40);
     return;
   }
   for (int r = 0; r < rows && ui.scroll + r < in.nearN; r++) {
     const Near& x = in.near[ui.scroll + r];
-    int y = top + r * rowH;
+    int y = top + r * step;
     char t[96], m[24];
-    macText(m, sizeof(m), x.mac);
-    text(g, &fM, 22, y + 7, *x.name ? x.name : typeName(x.rt), x.readout ? INK : DIM, textdatum_t::top_left, 360);
+    snprintf(m, sizeof(m), "%02X:%02X:%02X:%02X:%02X:%02X", (unsigned)(x.mac >> 40 & 255), (unsigned)(x.mac >> 32 & 255),
+             (unsigned)(x.mac >> 24 & 255), (unsigned)(x.mac >> 16 & 255), (unsigned)(x.mac >> 8 & 255),
+             (unsigned)(x.mac & 255));
+    card(g, 10, y, W - 20, rowH, CARD);
+    text(g, &fSM, 22, y + 19, *x.name ? x.name : typeName(x.rt), x.readout ? INK : DIM, textdatum_t::baseline_left, W - 90);
     if (x.readout) snprintf(t, sizeof(t), "%s · %s · %d dBm", typeName(x.rt), m, x.rssi);
     else snprintf(t, sizeof(t), "%s · %s", m, tr("Instant readout is off"));
-    text(g, &fS, 22, y + 31, t, x.readout ? DIM : WARN, textdatum_t::top_left, W - 100);
+    text(g, &fT, 22, y + 35, t, x.readout ? DIM : WARN, textdatum_t::baseline_left, W - 90);
     if (x.readout) {
-      g.fillCircle(W - 40, y + rowH / 2, 16, ACC_SOFT);
-      text(g, &fM, W - 40, y + rowH / 2 + 1, "+", ACC, textdatum_t::middle_center);
-      reg(0, y, W, rowH, A_NEAR, ui.scroll + r);
+      g.fillSmoothCircle(W - 38, y + rowH / 2, 13, ACC);
+      text(g, &fR, W - 38, y + rowH / 2, "+", ACC_INK, textdatum_t::middle_center);
+      reg(10, y, W - 20, rowH, A_NEAR, ui.scroll + r, true);
     }
-    hairline(g, y + rowH);
   }
 }
 
@@ -896,14 +1288,14 @@ void menuKey(lgfx::LovyanGFX& g, const Ui& ui) {
   snprintf(t, sizeof(t), tr("Key for %s"), ui.who);
   header(g, t);
   // where the key is in VictronConnect, with its words, and the MAC to check it is the same device
-  text(g, &fS, 22, 60, "VictronConnect › Product info › Encryption data › SHOW", DIM, textdatum_t::top_left, W - 44);
+  text(g, &fT, 12, 62, "VictronConnect › Product info › Encryption data › SHOW", DIM, textdatum_t::baseline_left, W - 24);
   if (*ui.msg) {
-    text(g, &fS, 22, 80, ui.msg, levelColor(ui.msgLevel), textdatum_t::top_left, W - 44);
+    text(g, &fT, 12, 80, ui.msg, levelColor(ui.msgLevel), textdatum_t::baseline_left, W - 24);
   } else {
     char mac[16];
     snprintf(mac, sizeof(mac), "%012llx", (unsigned long long)(ui.mac & 0xFFFFFFFFFFFFULL));
     snprintf(t, sizeof(t), tr("Type the Encryption Key · MAC %s"), mac);
-    text(g, &fS, 22, 80, t, INK, textdatum_t::top_left, W - 44);
+    text(g, &fT, 12, 80, t, INK, textdatum_t::baseline_left, W - 24);
   }
   // the key in groups of four, small letters as in VictronConnect, with the empty places marked
   char shown[48] = "";
@@ -913,18 +1305,19 @@ void menuKey(lgfx::LovyanGFX& g, const Ui& ui) {
     shown[k++] = i < len ? ui.key[i] : '_';
   }
   shown[k] = 0;
-  text(g, &fM, W / 2, 114, shown, INK, textdatum_t::middle_center);
+  card(g, 10, 88, W - 20, 34, ACC);
+  text(g, &fM, W / 2, 106, shown, INK, textdatum_t::middle_center, W - 40);
   static const char K[] = "0123456789abcdef";
-  const int kw = 74, kh = 42, gap = 4, x0 = 9, y0 = 132;
+  const int kw = 72, kh = 40, gap = 6, x0 = (W - 6 * kw - 5 * gap) / 2, y0 = 130;
   for (int i = 0; i < 18; i++) {
     int c = i % 6, r = i / 6, x = x0 + c * (kw + gap), y = y0 + r * (kh + gap);
     if (i < 16) {
       char s[2] = {K[i], 0};
-      button(g, x, y, kw, kh, s, A_KEYCH, K[i], B_SOFT, &fL);
+      button(g, x, y, kw, kh, s, A_KEYCH, K[i], B_SOFT, &fR);
     } else if (i == 16) {
-      button(g, x, y, kw, kh, "←", A_KEYDEL, 0, B_SOFT, &fL);
+      button(g, x, y, kw, kh, "←", A_KEYDEL, 0, B_SOFT, &fR);
     } else {
-      button(g, x, y, kw, kh, "OK", A_KEYOK, 0, B_MAIN, &fM, len == 32);
+      button(g, x, y, kw, kh, "OK", A_KEYOK, 0, B_MAIN, &fSM, len == 32);
     }
   }
 }
@@ -942,30 +1335,32 @@ void menu(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in) 
   }
 }
 
-void tabs(lgfx::LovyanGFX& g, Page p, const scr::Dev* d, int n, bool sun, bool demo) {
+// The tabs at the bottom, as cards with an icon; the open one in blue
+void tabs(lgfx::LovyanGFX& g, Page p, const scr::Dev* d, int n, bool sun) {
   Page P[4];
   const char* L[4];
+  const Mask* I[4];
   int k = 0;
-  P[k] = P_HOME, L[k++] = tr("Overview");
-  if (sun) P[k] = P_SOLAR, L[k++] = tr("Solar");
-  P[k] = P_HIST, L[k++] = tr("History");
-  P[k] = P_MENU, L[k++] = tr("Menu");
-  g.fillRect(0, CH, W, TAB_H, BG);
-  g.drawFastHLine(0, CH, W, LINE);
+  P[k] = P_HOME, L[k] = tr("Overview"), I[k++] = &ICON_FLOW15;
+  if (sun) P[k] = P_SOLAR, L[k] = tr("Solar"), I[k++] = &ICON_SUN15;
+  P[k] = P_HIST, L[k] = tr("History"), I[k++] = &ICON_CHART15;
+  P[k] = P_MENU, L[k] = tr("Menu"), I[k++] = &ICON_MENU15;
   scr::Level bad = worst(d, n);  // something wrong: a dot on Menu
-  const int tw = W / k;
+  const int gap = 8, tw = (W - 20 - (k - 1) * gap) / k, y = CH + 4, h = 40;
   for (int i = 0; i < k; i++) {
-    int x = i * tw, wl = width(g, &fM, L[i]);
+    int x = 10 + i * (tw + gap);
     bool on = P[i] == p;
-    const lgfx::IFont* f = wl <= tw - 10 ? &fM : &fS;
-    if (f == &fS) wl = width(g, f, L[i]);
-    const int ty = CH + TAB_H / 2 + (demo ? 4 : 0);  // the demo's sign above
-    text(g, f, x + tw / 2, ty, L[i], on ? INK : DIM, textdatum_t::middle_center, tw - 8);
-    if (wl > tw - 8) wl = tw - 8;
-    if (on) g.fillRoundRect(x + tw / 2 - wl / 2, CH + TAB_H - (demo ? 7 : 10), wl, 3, 1, ACC);
-    if (P[i] == P_MENU) dot(g, x + tw / 2 + wl / 2 + 12 > x + tw - 6 ? x + tw - 8 : x + tw / 2 + wl / 2 + 12,
-                            ty - 6, bad);
-    reg(x, CH, tw, TAB_H, A_TAB, P[i]);
+    uint32_t col = on ? ACC : DIM;
+    card(g, x, y, tw, h, on ? ACC : EDGE);
+    const lgfx::IFont* f = on ? &fSB : &fS;
+    int lw = width(g, f, L[i]), iw = I[i]->w + 6;
+    if (lw + iw > tw - 12) f = on ? &fTB : &fT, lw = width(g, f, L[i]);
+    if (lw + iw > tw - 12) iw = 0;  // no room for the icon
+    int x0 = x + (tw - lw - iw) / 2;
+    if (iw) icon(g, *I[i], x0, y + (h - I[i]->h) / 2, col);
+    text(g, f, x0 + iw, y + h / 2 + 1, L[i], col, textdatum_t::middle_left, tw - 8);
+    if (P[i] == P_MENU && bad >= scr::L_WARN) dot(g, x + tw - 10, y + 10, levelColor(bad));
+    reg(x, CH, tw + (i < k - 1 ? gap : 10), TAB_H, A_TAB, P[i]);
   }
 }
 
@@ -982,16 +1377,25 @@ void loadFonts() {
   static bool done = false;
   if (done) return;
   done = true;
+  wT.set(FONT_T, FONT_T_LEN), fT.loadFont(&wT);
+  wTB.set(FONT_TB, FONT_TB_LEN), fTB.loadFont(&wTB);
   wS.set(FONT_S, FONT_S_LEN), fS.loadFont(&wS);
+  wSM.set(FONT_SM, FONT_SM_LEN), fSM.loadFont(&wSM);
+  wSB.set(FONT_SB, FONT_SB_LEN), fSB.loadFont(&wSB);
+  wH2.set(FONT_H2, FONT_H2_LEN), fH2.loadFont(&wH2);
+  wR.set(FONT_R, FONT_R_LEN), fR.loadFont(&wR);
   wM.set(FONT_M, FONT_M_LEN), fM.loadFont(&wM);
   wL.set(FONT_L, FONT_L_LEN), fL.loadFont(&wL);
-  wH.set(FONT_H, FONT_H_LEN), fH.loadFont(&wH);
+  wV.set(FONT_V, FONT_V_LEN), fV.loadFont(&wV);
+  wB.set(FONT_B, FONT_B_LEN), fB.loadFont(&wB);
+  wX.set(FONT_X, FONT_X_LEN), fX.loadFont(&wX);
 }
 
 void draw(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in, uint32_t ms) {
   nb = 0;
-  homePulse = false;
+  flowMoving = false;
   th = ui.night ? &NIGHT : &DAY;
+  g.setTextSize(1);
   g.fillScreen(BG);
   // the solar page and graph are there only while a solar charger is added
   demoNow = in.demo;
@@ -1005,34 +1409,43 @@ void draw(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in, 
     case P_HIST: history(g, ui, in, sun); break;
     default: menu(g, ui, d, n, in); break;
   }
-  tabs(g, ui.page, d, n, sun, in.demo);
-  if (in.demo) {  // never mistaken for the real boat: DEMO at the top of the tabs
+  tabs(g, ui.page, d, n, sun);
+  if (in.demo) {  // never mistaken for the real boat: DEMO over the top of the tabs
     const char* dm = "DEMO";
-    int w = width(g, &fS, dm) + 18;
-    g.fillRoundRect(W / 2 - w / 2, CH + 2, w, 17, 8, WARN);
-    text(g, &fS, W / 2, CH + 11, dm, BG, textdatum_t::middle_center);
+    int w = width(g, &fTB, dm) + 16;
+    g.fillSmoothRoundRect(W / 2 - w / 2, CH - 6, w, 16, 8, WARN);
+    text(g, &fTB, W / 2, CH + 2, dm, 0xFFFFFFU, textdatum_t::middle_center);
   }
 }
 
-bool pulsing() { return homePulse; }
+bool pulsing() { return flowMoving; }
 
-void drawPulse(lgfx::LovyanGFX& g, uint32_t ms, int& x, int& y, int& w, int& h) {
-  enginePulse(g, ms, homePulse);
-  x = HOME_RX - 2, y = 18, w = W - HOME_RX - 6, h = 26;
-}
+int drawPulse(lgfx::LovyanGFX& g, uint32_t ms, int rects[2][4]) { return flowLayer(g, ms, rects); }
 
-void splash(lgfx::LovyanGFX& g, const char* line, bool night) {
+void splash(lgfx::LovyanGFX& g, const char* line, bool night, float progress) {
   th = night ? &NIGHT : &DAY;
+  g.setTextSize(1);
   g.fillScreen(BG);
-  text(g, &fL, W / 2, H / 2 - 20, "Victron Display", INK, textdatum_t::middle_center);
-  text(g, &fM, W / 2, H / 2 + 26, line, DIM, textdatum_t::middle_center);
+  const int top = 94, x = 70;
+  icon(g, ICON_LOGO52, x, top, ACC);
+  text(g, &fX, x + 66, top + 29, "Victron Display", INK, textdatum_t::baseline_left);
+  text(g, &fT, x + 66, top + 48, tr("Service battery · engine charging · solar"), DIM, textdatum_t::baseline_left,
+       W - x - 66 - 10);
+  // a bar the whole width, filled as far as it has come
+  const int by = top + 94;
+  g.fillRect(0, by, W, 6, mix(BG, ACC, 0.28f));
+  if (progress > 0) {
+    int w = (int)lroundf(W * (progress > 1 ? 1 : progress));
+    g.fillSmoothRoundRect(-6, by, w + 6, 6, 3, ACC);
+  }
+  text(g, &fS, x, by + 34, line, DIM, textdatum_t::baseline_left, W - x - 10);
 }
 
 // ------------------------------------------------------------ update ----
 
 namespace {
-constexpr int UPD_CX = W / 2, UPD_CY = 92, UPD_R = 28;               // the ring of dots
-constexpr int UPD_BX = 80, UPD_BY = 196, UPD_BW = W - 160, UPD_BH = 10;  // the bar
+constexpr int UPD_CX = W / 2, UPD_CY = 80, UPD_R = 26;                 // the ring of dots
+constexpr int UPD_BX = 80, UPD_BY = 186, UPD_BW = W - 160, UPD_BH = 6;  // the bar
 
 void updRing(lgfx::LovyanGFX& g, uint32_t ms) {
   g.fillRect(UPD_CX - UPD_R - 8, UPD_CY - UPD_R - 8, 2 * UPD_R + 16, 2 * UPD_R + 16, BG);
@@ -1043,13 +1456,13 @@ void updRing(lgfx::LovyanGFX& g, uint32_t ms) {
     float k = behind < 7 ? 1.0f - behind / 7.0f : 0.0f;
     float a = i * 6.2831853f / N - 1.5707963f;
     int x = UPD_CX + (int)lroundf(UPD_R * cosf(a)), y = UPD_CY + (int)lroundf(UPD_R * sinf(a));
-    g.fillSmoothCircle(x, y, behind == 0 ? 5 : 4, mix(LINE, ACC, k));
+    g.fillSmoothCircle(x, y, behind == 0 ? 5 : 4, mix(EDGE, ACC, k));
   }
 }
 
 void updBar(lgfx::LovyanGFX& g, float p, uint32_t ms) {
   g.fillRect(UPD_BX - 4, UPD_BY - 4, UPD_BW + 8, UPD_BH + 8, BG);
-  g.fillSmoothRoundRect(UPD_BX, UPD_BY, UPD_BW, UPD_BH, UPD_BH / 2, LINE);
+  g.fillSmoothRoundRect(UPD_BX, UPD_BY, UPD_BW, UPD_BH, UPD_BH / 2, mix(BG, ACC, 0.28f));
   if (p < 0) {  // not known yet: a piece going back and forth
     const int seg = UPD_BW / 4;
     float t = (ms % 1600) / 1600.0f, e = 0.5f - 0.5f * cosf(t * 6.2831853f);
@@ -1065,8 +1478,8 @@ void updBar(lgfx::LovyanGFX& g, float p, uint32_t ms) {
     for (int dx = -14; dx <= 14; dx++) {
       int x = gx + dx;
       if (x < UPD_BX + UPD_BH / 2 || x >= UPD_BX + w - UPD_BH / 2) continue;
-      float k = 0.35f * (1 - fabsf(dx) / 14.0f);
-      g.drawFastVLine(x, UPD_BY + 1, UPD_BH - 2, mix(ACC, BG, k));
+      float k = 0.4f * (1 - fabsf(dx) / 14.0f);
+      g.drawFastVLine(x, UPD_BY + 1, UPD_BH - 2, mix(ACC, 0xFFFFFFU, k));
     }
   }
 }
@@ -1075,12 +1488,13 @@ void updBar(lgfx::LovyanGFX& g, float p, uint32_t ms) {
 void updateScreen(lgfx::LovyanGFX& g, bool night, const char* title, const char* line, const char* note,
                   float progress, uint32_t ms) {
   th = night ? &NIGHT : &DAY;
+  g.setTextSize(1);
   g.fillScreen(BG);
   updRing(g, ms);
-  text(g, &fL, W / 2, 160, title, INK, textdatum_t::middle_center, W - 40);
+  text(g, &fH2, W / 2, 150, title, INK, textdatum_t::middle_center, W - 40);
   updBar(g, progress, ms);
-  text(g, &fM, W / 2, 232, line, DIM, textdatum_t::middle_center, W - 40);
-  if (note && *note) text(g, &fS, W / 2, 276, note, WARN, textdatum_t::middle_center, W - 40);
+  text(g, &fS, W / 2, 218, line, DIM, textdatum_t::middle_center, W - 40);
+  if (note && *note) text(g, &fTB, W / 2, 256, note, WARN, textdatum_t::middle_center, W - 40);
 }
 
 void updateAnim(lgfx::LovyanGFX& g, float progress, uint32_t ms, int rects[2][4]) {
@@ -1111,13 +1525,32 @@ void pressedLook(uint16_t* buf, int w, int h, int rx, int ry, int rw, int rh) {
     uint16_t v = (uint16_t)(((c >> 8) & 0xF800) | ((c >> 5) & 0x07E0) | ((c & 0xFF) >> 3));
     return (uint16_t)(v << 8 | v >> 8);
   };
+  // a button or a card of its own: within its round corners
+  for (int i = nb - 1; i >= 0; i--) {
+    const Btn& b = btns[i];
+    if (!b.round || b.x != rx || b.y != ry || b.w != rw || b.h != rh) continue;
+    const int r = 6, ir = (INK >> 16) & 0xFF, ig = (INK >> 8) & 0xFF, ib = INK & 0xFF;
+    for (int y = ry; y < ry + rh; y++)
+      for (int x = rx; x < rx + rw; x++) {
+        int dx = x < rx + r ? rx + r - x : x >= rx + rw - r ? x - (rx + rw - r - 1) : 0;
+        int dy = y < ry + r ? ry + r - y : y >= ry + rh - r ? y - (ry + rh - r - 1) : 0;
+        if (dx * dx + dy * dy > r * r) continue;
+        uint16_t& p = buf[y * w + x];
+        uint16_t v = (uint16_t)(p << 8 | p >> 8);
+        int cr = (v >> 8) & 0xF8, cg = (v >> 3) & 0xFC, cb = (v << 3) & 0xF8;
+        cr += (ir - cr) * 72 / 256, cg += (ig - cg) * 72 / 256, cb += (ib - cb) * 72 / 256;
+        v = (uint16_t)(((cr & 0xF8) << 8) | ((cg & 0xFC) << 3) | (cb >> 3));
+        p = (uint16_t)(v << 8 | v >> 8);
+      }
+    return;
+  }
   const uint16_t bg = pack(BG);
   uint32_t nbg = 0;
   for (int y = ry; y < ry + rh; y++)
     for (int x = rx; x < rx + rw; x++) nbg += buf[y * w + x] == bg;
-  // mostly its own colour: a button, so not its round corners; mostly the page: a row or a tab
+  // mostly a card: only the card, not the page around its round corners; mostly the page: all of it
   const bool button = nbg < (uint32_t)rw * rh / 2;
-  const int k = button ? 100 : 32;  // of 256, towards the ink: darker by day, lighter at night
+  const int k = button ? 72 : 36;  // of 256, towards the ink: darker by day, lighter at night
   const int ir = (INK >> 16) & 0xFF, ig = (INK >> 8) & 0xFF, ib = INK & 0xFF;
   for (int y = ry; y < ry + rh; y++)
     for (int x = rx; x < rx + rw; x++) {

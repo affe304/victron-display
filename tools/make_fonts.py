@@ -6,11 +6,19 @@ D = os.path.dirname(os.path.abspath(__file__))
 INTER = os.environ.get("INTER_DIR", "/usr/share/fonts/opentype/inter")
 TEXT = "".join(chr(c) for c in range(0x20, 0x7F)) + "ÅÄÖåäöéÉüÜ°–−·→←↑↓‹›…"
 NUM = "0123456789,.−-–%"
-FONTS = [  # name, file, pixel size, characters. Light figures and calm weights, in a Nordic style
-    ("FONT_S", "Inter-Regular.otf", 16, TEXT),
-    ("FONT_M", "Inter-Medium.otf", 21, TEXT),
-    ("FONT_L", "InterDisplay-Regular.otf", 34, TEXT),
-    ("FONT_H", "InterDisplay-Light.otf", 108, NUM),
+FONTS = [  # name, file, pixel size, characters. Light figures and calm weights, as in the design
+    ("FONT_T", "Inter-Regular.otf", 13, TEXT),        # labels and small lines in the cards
+    ("FONT_TB", "Inter-SemiBold.otf", 13, TEXT),      # charging, discharging
+    ("FONT_S", "Inter-Regular.otf", 15, TEXT),        # rows, tabs
+    ("FONT_SM", "Inter-Medium.otf", 15, TEXT),        # buttons, device names
+    ("FONT_SB", "Inter-SemiBold.otf", 15, TEXT),      # the tab that is open
+    ("FONT_H2", "Inter-SemiBold.otf", 18, TEXT),      # page titles
+    ("FONT_R", "Inter-Regular.otf", 20, TEXT),        # the values on a device's page
+    ("FONT_M", "Inter-Medium.otf", 21, TEXT),         # messages, keys
+    ("FONT_L", "InterDisplay-Regular.otf", 34, TEXT), # the hex keys, the update's title
+    ("FONT_V", "InterDisplay-Light.otf", 32, TEXT),   # values in the cards: 42,1 A, Off
+    ("FONT_B", "InterDisplay-Light.otf", 44, NUM + "WAVkh"),  # the state of charge, solar power
+    ("FONT_X", "Inter-Bold.otf", 30, "Victron Display"),       # the start screen
 ]
 
 def vlw(path, px, chars):

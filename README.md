@@ -8,19 +8,26 @@ och visar dem. Den skickar också värdena på NMEA 2000 och till en Cerbo GX, p
 Se "Det här är inte kontrollerat" längst ner.
 
 ## Skärmen
-- **Översikt**: servicebatteriets laddnivå (SoC) från SmartShunt med spänning och ström under, om det laddas (grönt),
-  laddas ur (gult) eller vilar (grått), och hur länge det räcker (TTG, bara när det laddas ur). TTG är dämpad:
+- **Översikt** (från 1.1.0 ett flöde som på Cerbons översikt, design 7b/7c): till vänster det som laddar (rutan
+  **Motor** och, när en regulator finns, **Sol**), i mitten **Batteri**, till höger **Förbrukare**. Linjerna mellan
+  rutorna blir blå med en vit prick som rör sig när energi flyter, annars grå. Har båten bara motor eller bara sol står
+  den rutan ensam i mitten till vänster. Batteriets ruta fylls blå nerifrån till laddnivån, med laddnivån (SoC) från
+  SmartShunt, om det laddas (grönt), laddas ur (brunt) eller vilar (grått), hur länge det räcker (TTG, bara när det
+  laddas ur), längst ner spänning och ström, förbrukade Ah sedan fullt (från SmartShunten) och startbatteriet.
+  **Förbrukare** räknas fram: motorladdningen (Orion XS ut) plus solen minus det som går in i batteriet. Orion-Tr tar
+  från batteriet och räknas därför in av sig själv. En laddare som inte mäts (landström) gör siffran för låg; blir
+  den under noll visas "–". Tryck på batteriet för att höra status (och tysta larmet). TTG är dämpad:
   SmartShuntens egen siffra jämnas ut över cirka 5 minuter (som strömmen, inte som tiden), så ett kylskåp som
   slår av och på inte flyttar den flera timmar, och den avrundas grövre ju längre den är (minuter under en timme,
   5 min under 10 h, 15 min under 2 dygn, hela timmar därefter). En kort laddning under 2 minuter nollställer
   inte dämpningen. SmartShunten har också en egen inställning i VictronConnect för hur länge den medelvärdesbildar.
-  **Startbatteriet** visas nere till höger, bara när SmartShuntens aux-ingång är inställd på startbatteri
+  **Startbatteriet** visas längst ner i batteriets ruta, bara när SmartShuntens aux-ingång är inställd på startbatteri
   (värdet finns i instant readout). Annars syns ingen rad för startbatteriet. Batteriet
   "vilar" när strömmen åt något håll är under tröskeln, 1,0 A som standard. Den ställs in på SmartShuntens sida i
   Meny (Vila under: 0,2 till 10 A). Det krävs 70 % av tröskeln för att gå tillbaka till vila, så ordet inte fladdrar.
-  Och **motorladdning**:
-  alla Orion XS ihop (den stora siffran är summan, raden under visar varje laddares ström, t.ex. "2 st: 21,3 + 20,8 A"),
-  effekt och läge, "Motor av" när motorn står. Medan motorn laddar pulserar "Motorladdning" och en blå prick.
+  Och **Motor**:
+  alla Orion XS ihop (den stora siffran är summan, raderna under visar antal och läge, t.ex. "2 st · Bulk", och varje
+  laddares ström, "21,3 + 20,8 A"), "Av" och "2 st redo" när motorn står.
 - **Sol** (en egen flik efter Översikt, som bara finns när en solcellsregulator är tillagd i Meny): alla
   regulatorer ihop. Effekten nu (W) stort, läget (Bulk, Absorption, Float), strömmen till batteriet och dagens
   skörd (kWh, regulatorernas egen räknare). Till höger de senaste 24 timmarna ur historiken med skörd och högsta
@@ -61,7 +68,10 @@ Se "Det här är inte kontrollerat" längst ner.
   är kvar efter omstart. Via USB-porten slår `d` på och av det.
 - Kortets RGB-lysdiod (på baksidan, GPIO 42) släcks vid start. Ingen styrde den förut, så den kunde lysa i någon
   färg, oftast blått, av brus på dataledningen när kortet fick ström.
-- Utseendet är ljust och enkelt, i nordisk stil: varmvit botten, en blå färg, tunna linjer. Nattläget är samma sak i mörkt.
+- Utseendet (1.1.0) följer designen 7b/7c på designytan: varmgrå botten, vita rutor med tunna blågrå kanter
+  (blå när något är igång), typsnittet Inter med lätta siffror, och flikarna nere som rutor med ikon. Alla sidor har
+  samma stil: Sol, Historik, enhetslistan, en enhets sida (värdena i rutor, tre i bredd), Inställningar, WiFi,
+  tangentbordet, nyckeln, startbilden (logga, stapel och vad den gör) och uppdateringen. Nattläget är samma sak i mörkt.
 
 ## Rösten (engelska, även när skärmen är på svenska eller finska)
 - Tryck på laddnivån: "Battery at 78 percent. Engine charging, 42 amps."
@@ -79,7 +89,7 @@ WiFi är **av** som standard, eftersom det drar ström. Allt om WiFi finns i en 
   (123 för siffror och tecken, ↑ för en stor bokstav) → OK. Skärmen ansluter direkt, utan omstart.
 - **Eget nät**: Victron-Display, lösenord victron123, http://192.168.4.1. Där finns webbsidan, där man också kan lägga
   till enheter från skärmdumpar av VictronConnect, som i bryggan.
-- **Version**: Sök frågar GitHub efter en ny version, Installera hämtar den. Skärmen startar om för båda och visar
+- **Version**: Sök letar online efter en ny version, Installera hämtar den. Skärmen startar om för båda och visar
   sedan WiFi-menyn med svaret.
 
 ## Koppla
@@ -96,8 +106,8 @@ Första gången: öppna https://espressif.github.io/esptool-js/ i Chrome, anslut
 ## Uppdatera (OTA)
 Varje push till main bygger firmware på GitHub och lägger ut en release med numret i `firmware/src/fw_version.h`.
 Höj numret för att skärmarna ska se en ny version.
-- **Från GitHub**: på skärmen under WiFi → Version (se ovan), eller på webbsidan under Uppdatera skärmen. Skärmen
-  måste vara ansluten till ett nät med internet. Den startar om för att fråga GitHub (GitHub behöver minnet som
+- **Online**: på skärmen under WiFi → Version (se ovan), eller på webbsidan under Uppdatera skärmen. Skärmen
+  måste vara ansluten till ett nät med internet. Den startar om för att leta (hämtningen behöver minnet som
   Bluetooth använder) och slår på WiFi igen efteråt, även om WiFi bara var påslaget en stund.
   Med WiFi **Alltid på** letar den efter en ny version vid varje start.
 - **Från en fil**: samma ställe, Eller installera från en fil: `victron-display-fnk0104s-update.bin`. Fungerar
@@ -110,11 +120,12 @@ Kortets USB-port är också en seriell port (115200). Där skrivs start och kras
 programmets slinga; `T` nollställer dem också).
 
 Under en uppdatering har skärmen en egen sida som rör sig hela tiden: en ring av prickar som snurrar, en
-stapel och vad den gör (ansluter till WiFi, frågar GitHub, hämtar med procent, installerad). Den ritas av en egen
-uppgift, så den står inte still medan GitHub är långsam att svara.
+stapel och vad den gör (ansluter till WiFi, söker online, hämtar med procent, installerad). Den ritas av en egen
+uppgift, så den står inte still medan servern är långsam att svara. Skärmen och webbsidan nämner inte GitHub,
+bara "online".
 
-Ett tryck syns direkt: knappen blir mörkare (ljusare i nattläget), en rad eller flik får en ljus skugga, så
-länge fingret ligger kvar. Knappen gör sin sak när fingret lyfts. Drar man av fingret från knappen händer
+Ett tryck syns direkt: knappen eller rutan blir mörkare inom sina runda hörn (ljusare i nattläget), en rad i
+Inställningar får en ljus skugga, så länge fingret ligger kvar. Knappen gör sin sak när fingret lyfts. Drar man av fingret från knappen händer
 inget.
 
 Skärmen ritar hela bilden i minnet men skickar bara de delar som ändrats till panelen (en hel bild tar cirka
@@ -127,11 +138,14 @@ När WiFi är av lyssnar Bluetooth hela tiden; med WiFi på delas radion.
     sh test/run_tests.sh                 (avkodning, nycklar, skärmens och röstens logik)
     sh test/render_screens.sh            (alla sidor som bilder i test/out, ritade med skärmens egen kod)
     python3 tools/make_fonts.py          (typsnitt med åäö, från Inter)
+    python3 tools/make_icons.py          (ikonerna och översiktens linjer, från designens SVG, med cairosvg)
     python3 tools/make_voice.py          (röstklippen, med Kokoro)
 
 ## Det här är inte kontrollerat
 - Provat på FNK0104S: start, WiFi (accesspunkten, av och på flera gånger) och omstarter, via den seriella porten.
   Inte provat: vad skärmen visar, pekskärmen i liggande läge, skärmsläckaren, pulsen, TTG och vila/laddas, Bluetooth-enheter, NMEA 2000.
+- 1.1.0 (nya utseendet) är bara ritat på PC med skärmens egen kod (test/render_screens.sh), inte sett på panelen.
+  Där kontrolleras också att prickarna på linjerna, som skickas ensamma 16 gånger i sekunden, ger samma bild som hela sidan.
 - WiFi startar först som accesspunkt och med strömsparläget avstängt. Annars kraschade ESP32-S3:an
   (cache-fel när radion väcktes) direkt efter start.
 - Högtalaren: pinnarna (MCLK 4, BCLK 5, WS 7, DOUT 8, förstärkare GPIO1 låg = på) och ljudkretsen ES8311 på

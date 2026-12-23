@@ -82,13 +82,13 @@ static bool open(HTTPClient& http, NetworkClientSecure& tls, const String& url, 
   int code = http.GET();
   if (code == 200) return true;
   if (code == 404) {
-    err = "No release found on GitHub";
+    err = "No version found online";
   } else if (code < 0) {
     char tlsErr[100] = "";
     tls.lastError(tlsErr, sizeof(tlsErr));
-    err = "No contact with GitHub (" + HTTPClient::errorToString(code) + (tlsErr[0] ? String(", ") + tlsErr : String("")) + ")";
+    err = "No contact online (" + HTTPClient::errorToString(code) + (tlsErr[0] ? String(", ") + tlsErr : String("")) + ")";
   } else {
-    err = "GitHub answered " + String(code);
+    err = "Online error " + String(code);
   }
   http.end();
   return false;
@@ -103,7 +103,7 @@ static bool fetchVersion(String& v, String& err) {
   v.trim();
   bool good = v.length() > 0 && v.length() < 24;
   for (char c : v) good = good && (isalnum((unsigned char)c) || c == '.' || c == '-');
-  if (!good) err = "The version file on GitHub is not valid";
+  if (!good) err = "The version file online is not valid";
   return good;
 }
 
@@ -121,7 +121,7 @@ static bool download(String& err) {
   int total = http.getSize();
   if (total <= 0) {
     http.end();
-    err = "GitHub did not give the file size";
+    err = "The file size was not given";
     return false;
   }
   if (!Update.begin(total)) {
@@ -165,7 +165,7 @@ void atStart(uint32_t waitMs) {
     if (mode != MODE_NORMAL) error = "The display could not connect to the WiFi network.";
     return;
   }
-  Serial.printf("GitHub: looking for a newer version (free memory %u kB)\n", (unsigned)(ESP.getMaxAllocHeap() / 1024));
+  Serial.printf("Update: looking for a newer version (free memory %u kB)\n", (unsigned)(ESP.getMaxAllocHeap() / 1024));
   String v, err;
   progress(1);
   bool ok = fetchVersion(v, err);
@@ -182,23 +182,23 @@ void atStart(uint32_t waitMs) {
       error = err;
     }
   }
-  Serial.printf("GitHub: %s\n", ok ? ("latest is " + v).c_str() : err.c_str());
+  Serial.printf("Update: %s\n", ok ? ("latest is " + v).c_str() : err.c_str());
   if (mode != MODE_INSTALL || !ok) return;
   if (compareVersions(v.c_str(), FW_VERSION) <= 0) {
-    error = "There is no newer version on GitHub.";
+    error = "There is no newer version online.";
     return;
   }
-  Serial.printf("GitHub: installing %s\n", v.c_str());
+  Serial.printf("Update: installing %s\n", v.c_str());
   installing = v;
   progress(2, 0, 1);
   if (download(err)) {
-    Serial.println("GitHub: installed, restarting");
+    Serial.println("Update: installed, restarting");
     progress(3);
     delay(900);  // the screen says so
     ESP.restart();
   }
   error = err;
-  Serial.printf("GitHub: %s\n", err.c_str());
+  Serial.printf("Update: %s\n", err.c_str());
 }
 
 static void probe(void*) {

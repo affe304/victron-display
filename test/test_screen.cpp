@@ -163,6 +163,7 @@ int main() {
 
   scr::Shunt s = scr::shunt(d, 4);
   CHECK(s.found && s.valid && fabs(s.soc - 78.4) < 0.01);
+  CHECK(s.hasAh && fabs(s.ah + 10.0) < 0.01);  // consumed since full, for the overview's battery
 
   // the voice
   d[1] = mk("X1", 0x0F, xs(3, 0, 21.3, 0)); d[2] = mk("X2", 0x0F, xs(3, 0, 20.8, 0));

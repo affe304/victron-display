@@ -436,6 +436,7 @@ Shunt shunt(const Dev* d, int n) {
     if (get(x, "/Dc/0/Voltage", v)) { s.hasV = true; s.volts = v; }
     if (get(x, "/Dc/0/Current", v)) { s.hasA = true; s.amps = v; }
     if (get(x, "/TimeToGo", v)) { s.hasTtg = true; s.ttg = v; }
+    if (get(x, "/ConsumedAmphours", v)) { s.hasAh = true; s.ah = v; }
     if (get(x, "/Dc/1/Voltage", v)) { s.hasStarter = true; s.starterV = v; }
     const struct { const char* p; const char* t; } AL[] = {
         {"/Alarms/LowSoc", tr("Alarm: low SoC")}, {"/Alarms/LowVoltage", tr("Alarm: low voltage")},
