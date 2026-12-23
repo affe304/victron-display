@@ -399,7 +399,7 @@ Charger charger(const Dev& d) {
     fmt(z, sizeof(z), hp, p, 0, "W");
     snprintf(c.values, sizeof(c.values), tr("In %s %s  →  Out %s %s · %s"), a, b, x, y, z);
   } else if (d.rt == vble::REC_DCDC) {  // Orion-Tr Smart measures no current
-    snprintf(c.values, sizeof(c.values), tr("In %s  →  Out %s"), a, x);
+    snprintf(c.values, sizeof(c.values), tr(d.works == TR_BOW ? "In %s  →  bow thruster battery %s" : "In %s  →  Out %s"), a, x);
   } else if (d.rt == vble::REC_SOLAR) {
     fmt(z, sizeof(z), hpv, pv, 0, "W");
     snprintf(c.values, sizeof(c.values), tr("Solar %s  →  %s %s"), z, x, y);

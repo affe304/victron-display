@@ -464,6 +464,12 @@ int main() {
       scr::lang = scr::LANG_EN; page(s, ui, d4, dm, "test/out/69k-demo-orion-tr.ppm");
       { std::vector<scr::Dev> d5 = d4; d5[3].guess = scr::TR_LOAD; page(s, ui, d5, dm, "test/out/69l-orion-tr-guessed.ppm");
         d5[3].works = scr::TR_CHARGER; page(s, ui, d5, dm, "test/out/69m-orion-tr-charger.ppm");
+        d5[3].works = scr::TR_BOW; page(s, ui, d5, dm, "test/out/69o-orion-tr-bow.ppm");
+        ui.view = screen::V_TRWAY; page(s, ui, d5, dm, "test/out/69p-orion-tr-choices.ppm");
+        scr::lang = scr::LANG_SV; page(s, ui, d5, dm, "test/out/69q-orion-tr-choices-sv.ppm");
+        ui.view = screen::V_DEVICE; page(s, ui, d5, dm, "test/out/69r-orion-tr-bow-sv.ppm");
+        ui.view = screen::V_LIST; ui.group = 4; page(s, ui, d5, dm, "test/out/69s-loads-list-sv.ppm"); ui.group = 0;
+        scr::lang = scr::LANG_EN; ui.view = screen::V_DEVICE;
         ui.page = screen::P_HOME; ui.view = screen::V_LIST; page(s, ui, d5, dm, "test/out/69n-overview-tr-charger.ppm");
         ui.page = screen::P_MENU; ui.view = screen::V_DEVICE; }
       scr::lang = scr::LANG_SV;

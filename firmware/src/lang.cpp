@@ -326,14 +326,17 @@ static const char* const SV[][2] = {
     {"Takes from the service battery", "Tar från förbrukningsbatteriet"},
     {"Charges the service battery", "Laddar förbrukningsbatteriet"},
     {"Not on the service battery", "Inte på förbrukningsbatteriet"},
-    {"Seen from the voltages: it takes from the service battery.", "Enligt spänningarna: den tar från förbrukningsbatteriet."},
-    {"Seen from the voltages: it charges the service battery.", "Enligt spänningarna: den laddar förbrukningsbatteriet."},
-    {"Seen from the voltages: it is not on the service battery.", "Enligt spänningarna: den sitter inte på förbrukningsbatteriet."},
-    {"Not known yet: it shows with the engine off.", "Inte känt än: det syns med motorn av."},
     {"It sends no current. What it takes from the service battery is part of Loads on the overview.", "Den skickar ingen ström. Det den tar från förbrukningsbatteriet ingår i Förbrukare i översikten."},
     {"It sends no current. What it gives the service battery is missing from Loads, so Loads shows too little.", "Den skickar ingen ström. Det den ger förbrukningsbatteriet saknas i Förbrukare, som därför visar för lite."},
     {"It does not use the service battery, so it is not part of Loads.", "Den använder inte förbrukningsbatteriet, så den ingår inte i Förbrukare."},
     {"Signal %d dBm · %s ago", "Signal %d dBm · för %s sedan"},
+    {"Charges the bow thruster battery", "Laddar bogpropellerbatteriet"},
+    {"Bow thruster battery", "Bogpropellerbatteri"},
+    {"It charges the bow thruster battery from the service battery. It sends no current: what it takes is part of Loads on the overview.", "Den laddar bogpropellerbatteriet från förbrukningsbatteriet. Den skickar ingen ström: det den tar ingår i Förbrukare i översikten."},
+    {"Automatic · %s", "Automatiskt · %s"},
+    {"not known yet", "inte känt än"},
+    {"Automatic: seen from the voltages, with the engine off.", "Automatiskt: syns på spänningarna, med motorn av."},
+    {"In %s  →  bow thruster battery %s", "In %s  →  bogpropellerbatteri %s"},
 };
 
 static const char* const FI[][2] = {
@@ -660,14 +663,17 @@ static const char* const FI[][2] = {
     {"Takes from the service battery", "Ottaa käyttöakusta"},
     {"Charges the service battery", "Lataa käyttöakkua"},
     {"Not on the service battery", "Ei käyttöakussa"},
-    {"Seen from the voltages: it takes from the service battery.", "Jännitteiden mukaan: se ottaa käyttöakusta."},
-    {"Seen from the voltages: it charges the service battery.", "Jännitteiden mukaan: se lataa käyttöakkua."},
-    {"Seen from the voltages: it is not on the service battery.", "Jännitteiden mukaan: se ei ole käyttöakussa."},
-    {"Not known yet: it shows with the engine off.", "Ei vielä tiedossa: näkyy moottorin ollessa sammuksissa."},
     {"It sends no current. What it takes from the service battery is part of Loads on the overview.", "Se ei lähetä virtaa. Mitä se ottaa käyttöakusta, sisältyy yleiskatsauksen Kulutukseen."},
     {"It sends no current. What it gives the service battery is missing from Loads, so Loads shows too little.", "Se ei lähetä virtaa. Mitä se antaa käyttöakulle, puuttuu Kulutuksesta, joten Kulutus näyttää liian vähän."},
     {"It does not use the service battery, so it is not part of Loads.", "Se ei käytä käyttöakkua, joten se ei sisälly Kulutukseen."},
     {"Signal %d dBm · %s ago", "Signaali %d dBm · %s sitten"},
+    {"Charges the bow thruster battery", "Lataa keulapotkurin akkua"},
+    {"Bow thruster battery", "Keulapotkurin akku"},
+    {"It charges the bow thruster battery from the service battery. It sends no current: what it takes is part of Loads on the overview.", "Se lataa keulapotkurin akkua käyttöakusta. Se ei lähetä virtaa: mitä se ottaa, sisältyy yleiskatsauksen Kulutukseen."},
+    {"Automatic · %s", "Automaattinen · %s"},
+    {"not known yet", "ei vielä tiedossa"},
+    {"Automatic: seen from the voltages, with the engine off.", "Automaattinen: näkyy jännitteistä moottorin ollessa sammuksissa."},
+    {"In %s  →  bow thruster battery %s", "Sisään %s  →  keulapotkurin akku %s"},
 };
 
 template <size_t N>

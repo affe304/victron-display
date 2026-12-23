@@ -136,8 +136,10 @@ enum TrWay : uint8_t {
   TR_LOAD,     // takes from the service battery (on the SmartShunt's side): part of Loads
   TR_CHARGER,  // charges the service battery (from the starter battery): Loads shows that much too little
   TR_OTHER,    // not on the service battery (from the starter battery to another one)
+  TR_BOW,      // charges the bow thruster battery from the service battery: part of Loads, as TR_LOAD
 };
-// The way that counts: the user's choice, else the guess, else as from the service battery
+// The way that counts: the user's choice, else the guess, else as from the service battery. TR_BOW
+// is chosen only: the voltages cannot tell a bow thruster battery from anything else it may feed.
 uint8_t trWay(const Dev& d);
 // Charging or giving power now (bulk, absorption, float, equalize, power supply)
 bool trRunning(const Dev& d);

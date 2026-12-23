@@ -93,7 +93,7 @@ struct Actions {
 // overview and the history) is there only while a solar charger is added.
 enum Page : uint8_t { P_HOME, P_HIST, P_MENU, P_SOLAR };
 // Menu opens on the device list. Settings › WiFi › networks › password.
-enum View : uint8_t { V_LIST, V_DEVICE, V_SETTINGS, V_NEAR, V_KEY, V_WIFI, V_NETS, V_PASS, V_BACKUP };
+enum View : uint8_t { V_LIST, V_DEVICE, V_SETTINGS, V_NEAR, V_KEY, V_WIFI, V_NETS, V_PASS, V_BACKUP, V_TRWAY };
 
 struct Ui {
   Page page = P_HOME;

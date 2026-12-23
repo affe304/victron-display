@@ -286,7 +286,8 @@ static void loadConfig() {
     d.psu = (o["p"] | 0) == 1;
     d.rt = o["t"] | 0;
     d.instance = o["i"].is<int>() ? o["i"].as<int>() : freeInstance();  // saved by 1.1.0: none yet
-    d.works = (o["w"] | 0) & 3;
+    int w = o["w"] | 0;
+    d.works = w >= 0 && w <= scr::TR_BOW ? w : 0;
     d.guess = (o["g"] | 0) & 3;
     devices.push_back(d);
     if (devices.size() >= MAX_DEVICES) break;
@@ -1367,7 +1368,7 @@ static void actBackupLook() {
 }
 static void actTrWay(int i, uint8_t way) {
   if (demoOn || i < 0 || i >= (int)devices.size()) return;
-  devices[i].works = way & 3;
+  devices[i].works = way <= scr::TR_BOW ? way : 0;
   saveDevices();
 }
 static const char* actBackupSave() {
