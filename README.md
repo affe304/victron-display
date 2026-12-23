@@ -21,9 +21,9 @@ Se "Det här är inte kontrollerat" längst ner.
   Automatiskt, Tar från förbrukningsbatteriet, Laddar förbrukningsbatteriet eller Inte på förbrukningsbatteriet.
   Automatiskt gissar från spänningarna: ingången jämförs med förbrukningsbatteriet (SmartShunt) och startbatteriet
   (SmartShuntens aux, annars Orion XS ingång), utgången med förbrukningsbatteriet. Bara när batterierna skiljer
-  minst 0,3 V (motorn av); gissningen sparas. Tar den från förbrukningsbatteriet ingår dess ström i Förbrukare, och
-  rutan säger "inkl. Orion-Tr" medan den går. Laddar den förbrukningsbatteriet visar Förbrukare för lite: "exkl.
-  Orion-Tr". Sidan förklarar det med en mening.
+  minst 0,3 V (motorn av); gissningen sparas. Tar den från förbrukningsbatteriet ingår dess ström i Förbrukare; laddar
+  den förbrukningsbatteriet visar Förbrukare för lite. Tr:ns sida förklarar det med en mening (rutan Förbrukare
+  säger inget om det, från 1.2.3).
 - **Tryck på en ruta** i översikten (1.2.1) för att se dess enheter: Motor visar Orion XS, Batteri SmartShunten och
   batterierna (SuperPack), Sol regulatorerna och Förbrukare Orion-Tr och det övriga. Är det bara en enhet öppnas den
   direkt. Tillbaka går till översikten. Status uppläst: högtalarknappen på SmartShuntens sida. Larmet tystas med

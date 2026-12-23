@@ -333,8 +333,6 @@ static const char* const SV[][2] = {
     {"It sends no current. What it takes from the service battery is part of Loads on the overview.", "Den skickar ingen ström. Det den tar från förbrukningsbatteriet ingår i Förbrukare i översikten."},
     {"It sends no current. What it gives the service battery is missing from Loads, so Loads shows too little.", "Den skickar ingen ström. Det den ger förbrukningsbatteriet saknas i Förbrukare, som därför visar för lite."},
     {"It does not use the service battery, so it is not part of Loads.", "Den använder inte förbrukningsbatteriet, så den ingår inte i Förbrukare."},
-    {"incl. Orion-Tr", "inkl. Orion-Tr"},
-    {"excl. Orion-Tr", "exkl. Orion-Tr"},
     {"Signal %d dBm · %s ago", "Signal %d dBm · för %s sedan"},
 };
 
@@ -669,8 +667,6 @@ static const char* const FI[][2] = {
     {"It sends no current. What it takes from the service battery is part of Loads on the overview.", "Se ei lähetä virtaa. Mitä se ottaa käyttöakusta, sisältyy yleiskatsauksen Kulutukseen."},
     {"It sends no current. What it gives the service battery is missing from Loads, so Loads shows too little.", "Se ei lähetä virtaa. Mitä se antaa käyttöakulle, puuttuu Kulutuksesta, joten Kulutus näyttää liian vähän."},
     {"It does not use the service battery, so it is not part of Loads.", "Se ei käytä käyttöakkua, joten se ei sisälly Kulutukseen."},
-    {"incl. Orion-Tr", "sis. Orion-Tr"},
-    {"excl. Orion-Tr", "ilman Orion-Tr"},
     {"Signal %d dBm · %s ago", "Signaali %d dBm · %s sitten"},
 };
 

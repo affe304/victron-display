@@ -349,7 +349,7 @@ void amps(char* out, size_t n, double a) { scr::fmt(out, n, true, a, fabs(a) < 9
 // power on the right, and lines between them that turn blue with a dot running along while energy flows.
 constexpr int SRC_X = 10, SRC_W = 130, SRC_H = 108, ENG_Y = 16, SOL_Y = 144, MID_Y = 80;
 constexpr int BAT_X = 192, BAT_Y = 22, BAT_W = 132, BAT_H = 224;
-constexpr int LOAD_X = 366, LOAD_Y = 80, LOAD_W = 104, LOAD_H = 108;
+constexpr int LOAD_X = 366, LOAD_Y = 88, LOAD_W = 104, LOAD_H = 92;
 
 struct FlowNow {
   bool left = false, two = false;  // a line to the battery on the left; two: from the engine and from the sun
@@ -602,23 +602,14 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
     text(g, &fT, lx + 19, LOAD_Y + 16, tr("Loads"), DIM, textdatum_t::middle_left, LOAD_X + LOAD_W - 2 - lx - 19);
     if (known) {
       amps(t, sizeof(t), la);
-      figure(g, &fV, lx, LOAD_Y + 62, t, "A", INK, UNIT, lw, 0, 30.0f / 32);
+      figure(g, &fV, lx, LOAD_Y + 54, t, "A", INK, UNIT, lw, 0, 30.0f / 32);
       if (sh.hasV) {
         scr::fmt(u, sizeof(u), true, la * sh.volts, 0, "W");
-        text(g, &fT, lx, LOAD_Y + 83, u, DIM, textdatum_t::baseline_left, lw);
+        text(g, &fT, lx, LOAD_Y + 75, u, DIM, textdatum_t::baseline_left, lw);
       }
     } else {
-      figure(g, &fV, lx, LOAD_Y + 62, "–", "", FAINT, UNIT, lw, 0, 30.0f / 32);
+      figure(g, &fV, lx, LOAD_Y + 54, "–", "", FAINT, UNIT, lw, 0, 30.0f / 32);
     }
-    // an Orion-Tr sends no current: say whether what it takes is in the figure, or what it gives is not
-    bool trIn = false, trOut = false;
-    for (int i = 0; i < n; i++)
-      if (d[i].rt == vble::REC_DCDC && scr::trRunning(d[i])) {
-        uint8_t w = scr::trWay(d[i]);
-        if (w == scr::TR_LOAD) trIn = true;
-        else if (w == scr::TR_CHARGER) trOut = true;
-      }
-    if (trIn || trOut) text(g, &fT, lx, LOAD_Y + 98, tr(trIn ? "incl. Orion-Tr" : "excl. Orion-Tr"), DIM, textdatum_t::baseline_left, lw + 4);
     if (groupCount(d, n, G_LOADS)) reg(LOAD_X, LOAD_Y, LOAD_W, LOAD_H, A_GROUP, G_LOADS, true);  // the Orion-Tr …
   }
 
