@@ -1105,6 +1105,9 @@ static bool demoOn = false;
 static scr::Dev demoView[10];
 static int demoN = 0;
 
+static bool ttgCalmOk = false;  // the time to go, calmer (scr::TtgCalm)
+static double ttgCalm = 0;
+
 static void actDemo(bool on) {
   demoOn = on;
   prefs.putBool("demo", on);
@@ -1455,6 +1458,13 @@ static void serviceScreen() {
     ann::watch(annWatch, view, macs, n, now > 25000, o);
     ann::socAlarm(annWatch, view, n, now, now > 25000, o);
     voiceSay(o.ids, o.n, true);  // the alarm's beep even with the voice off
+    // the time to go on the overview, calmer: of what the screen shows (the demo's in the demo)
+    {
+      static scr::TtgCalm calm;
+      scr::Shunt shown = demoOn && demoN ? scr::shunt(demoView, demoN) : scr::shunt(view, n);
+      double c = calm.update(shown.hasTtg && shown.hasA && shown.amps < 0, shown.ttg, now);
+      ttgCalmOk = !isnan(c), ttgCalm = c;
+    }
     // the history: what the overview shows, once a second
     if (histFlash.p) {
       scr::Shunt sh = scr::shunt(view, n);
@@ -1540,6 +1550,7 @@ static void serviceScreen() {
   info.socAlarm = annWatch.alarmOn;
   info.socAlarmAcked = annWatch.alarmAcked;
   info.demo = demoOn;
+  info.ttgCalmOk = ttgCalmOk, info.ttgCalm = ttgCalm;
   static uint32_t demoAt = 0;
   if (demoOn && (now - demoAt >= 500 || !demoN)) {
     demoAt = now;

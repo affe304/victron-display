@@ -239,7 +239,7 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
       text(g, &fM, lx, base + 32, t, INK, textdatum_t::top_left, 200);
     }
     if (sh.hasTtg && batMode == BM_DISCHARGING && !banner) {  // the SmartShunt only knows it while discharging
-      duration(u, sizeof(u), sh.ttg);
+      duration(u, sizeof(u), scr::ttgRounded(in.ttgCalmOk ? in.ttgCalm : sh.ttg));
       snprintf(t, sizeof(t), tr("%s left"), u);
       text(g, &fM, lx, base + 58, t, INK, textdatum_t::top_left, 200);
     }

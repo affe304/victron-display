@@ -495,4 +495,27 @@ Summary summary(const Dev& d) {
   return s;
 }
 
+double TtgCalm::update(bool has, double ttgS, uint32_t ms, double tauS) {
+  if (!has || !(ttgS > 0)) {
+    if (on && !lostAt) lostAt = ms ? ms : 1;
+    if (on && (uint32_t)(ms - lostAt) > 120000) on = false;
+    return NAN;
+  }
+  if (!on || lostAt) at = ms;  // the time without a figure does not count
+  lostAt = 0;
+  if (!on) {
+    on = true, rate = 1 / ttgS;
+    return ttgS;
+  }
+  double dt = (uint32_t)(ms - at) / 1000.0;
+  at = ms;
+  rate += (1 / ttgS - rate) * (1 - exp(-dt / tauS));
+  return 1 / rate;
+}
+
+double ttgRounded(double sec) {
+  double step = sec < 3600 ? 60 : sec < 10 * 3600 ? 300 : sec < 48 * 3600 ? 900 : 3600;
+  return round(sec / step) * step;
+}
+
 }  // namespace scr

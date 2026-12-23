@@ -58,6 +58,9 @@ struct Info {
   uint32_t histCount = 0;
   // the demo mode: the devices given are made up, and so is the history
   bool demo = false;
+  // the time to go, calmer (scr::TtgCalm, kept up by main every second), when ttgCalmOk
+  bool ttgCalmOk = false;
+  double ttgCalm = 0;
 };
 
 // What the screen's buttons ask main.cpp to do

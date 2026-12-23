@@ -88,6 +88,38 @@ int main() {
   m = scr::motor(d, 4);
   CHECK(m.liveUnits == 1 && m.level == scr::L_WARN && strstr(m.problem, "X2"));
 
+  // the time to go, calmer
+  {
+    scr::TtgCalm c;
+    CHECK(isnan(c.update(false, 0, 0)));
+    CHECK(fabs(c.update(true, 10 * 3600, 1000) - 10 * 3600) < 1);  // the first figure as it is
+    // the fridge on and off every minute: the SmartShunt says 10 h, then 5 h, and so on
+    double lo = 1e9, hi = 0;
+    for (int k = 1; k <= 60; k++) {
+      double r = c.update(true, k % 2 ? 5 * 3600 : 10 * 3600, 1000 + k * 60000);
+      if (k > 20) lo = r < lo ? r : lo, hi = r > hi ? r : hi;
+    }
+    CHECK(lo > 6.0 * 3600 && hi < 7.4 * 3600);  // near 6 h 40 min, not 5 to 10 h
+    // a bigger load comes on for good: from 10 h to 5 h, most of the way in 15 minutes
+    scr::TtgCalm d;
+    d.update(true, 10 * 3600, 0);
+    double r5 = 0, r15 = 0;
+    for (int k = 1; k <= 15 * 60; k++) {
+      double r = d.update(true, 5 * 3600, k * 1000);
+      if (k == 300) r5 = r;
+      if (k == 900) r15 = r;
+    }
+    CHECK(r5 < 6.5 * 3600 && r5 > 5.6 * 3600 && r15 < 5.3 * 3600);
+    // a minute of charging keeps it; three minutes start over
+    CHECK(isnan(d.update(false, 0, 901000)) && isnan(d.update(false, 0, 960000)));
+    CHECK(fabs(d.update(true, 8 * 3600, 961000) - 8 * 3600) > 1800);
+    d.update(false, 0, 962000);
+    d.update(false, 0, 1150000);
+    CHECK(fabs(d.update(true, 8 * 3600, 1151000) - 8 * 3600) < 1);
+    CHECK(scr::ttgRounded(42 * 60 + 20) == 42 * 60 && scr::ttgRounded(5 * 3600 + 32 * 60) == 5 * 3600 + 30 * 60 &&
+          scr::ttgRounded(26 * 3600 + 7 * 60) == 26 * 3600 && scr::ttgRounded(3 * 86400 + 5 * 3600 + 40 * 60) == 3 * 86400 + 6 * 3600);
+  }
+
   // the demo: made-up devices that the screen's own code reads like real ones
   {
     static scr::Dev dv[10];

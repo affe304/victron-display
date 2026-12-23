@@ -99,6 +99,22 @@ struct Shunt {
 };
 Shunt shunt(const Dev* d, int n);
 
+// The time to go, calmer. The SmartShunt's own figure follows the current within its averaging
+// time (3 minutes from the factory, set in VictronConnect), so a fridge going on and off still
+// moves it by hours. Here it is smoothed as a rate (1 / time to go, which goes with the current)
+// over tauS seconds. update() once a second or so: has = the SmartShunt gives a time to go now;
+// returns the calm figure in seconds, or NAN. A pause of up to 2 minutes (a moment of charging)
+// keeps the smoothing; after a longer one it starts over from the SmartShunt's figure.
+struct TtgCalm {
+  double rate = 0;
+  uint32_t at = 0, lostAt = 0;  // lostAt: no time to go since then (a short charge, a cloud passing)
+  bool on = false;
+  double update(bool has, double ttgS, uint32_t ms, double tauS = 300);
+};
+// Rounded the more the longer it is, so the figure does not tick all the time: to the minute under
+// an hour, 5 minutes under 10 hours, 15 minutes under 2 days, whole hours after that
+double ttgRounded(double sec);
+
 bool isCharger(uint8_t rt);
 
 // One row of the device list (like the Cerbo's): a short state on the right, details below

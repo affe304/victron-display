@@ -9,7 +9,11 @@ Se "Det här är inte kontrollerat" längst ner.
 
 ## Skärmen
 - **Översikt**: servicebatteriets laddnivå (SoC) från SmartShunt med spänning och ström under, om det laddas (grönt),
-  laddas ur (gult) eller vilar (grått), och hur länge det räcker (TTG, bara när det laddas ur).
+  laddas ur (gult) eller vilar (grått), och hur länge det räcker (TTG, bara när det laddas ur). TTG är dämpad:
+  SmartShuntens egen siffra jämnas ut över cirka 5 minuter (som strömmen, inte som tiden), så ett kylskåp som
+  slår av och på inte flyttar den flera timmar, och den avrundas grövre ju längre den är (minuter under en timme,
+  5 min under 10 h, 15 min under 2 dygn, hela timmar därefter). En kort laddning under 2 minuter nollställer
+  inte dämpningen. SmartShunten har också en egen inställning i VictronConnect för hur länge den medelvärdesbildar.
   **Startbatteriet** visas nere till höger, bara när SmartShuntens aux-ingång är inställd på startbatteri
   (värdet finns i instant readout). Annars syns ingen rad för startbatteriet. Batteriet
   "vilar" när strömmen åt något håll är under tröskeln, 1,0 A som standard. Den ställs in på SmartShuntens sida i
