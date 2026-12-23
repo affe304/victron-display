@@ -206,6 +206,7 @@ void service(const scr::Dev* d, int n, Info& in, const Actions& a) {
     shownBright = 0;
     ui.page = P_HOME;  // it wakes on the overview
     ui.view = V_LIST;
+    ui.group = 0;
     ui.msg[0] = 0;
     return;
   }
@@ -390,6 +391,7 @@ void stats(char* out, size_t n, bool reset) {
 void showWifi() {
   ui.page = P_MENU;
   ui.view = V_WIFI;
+  ui.group = 0;
   ui.msg[0] = 0;
   wake();
   dirty = true;

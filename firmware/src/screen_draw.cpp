@@ -72,7 +72,7 @@ enum Act : uint8_t {
   A_TAB, A_SAY, A_SETTINGS, A_WIFI, A_N2K, A_LANG, A_DIM, A_BRIGHT, A_FLIP, A_THEME, A_VOICE, A_VOL_DN, A_VOL_UP,
   A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_ALARM_DN, A_ALARM_UP, A_HIST_Q, A_HIST_RANGE, A_SOLAR_GRAPH, A_DEMO, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
   A_KBDEL, A_KBSHIFT, A_KBSYM, A_KBOK, A_UPD_CHECK, A_UPD_INSTALL, A_BACK, A_ADD, A_DEV, A_NEAR, A_KEYCH, A_KEYDEL, A_KEYOK, A_DELETE, A_UP, A_DOWN,
-  A_BACKUP_OPEN, A_BK_SAVE, A_BK_RESTORE
+  A_BACKUP_OPEN, A_BK_SAVE, A_BK_RESTORE, A_GROUP
 };
 struct Btn { int16_t x, y, w, h; Act act; int16_t arg; bool round; };  // round: a card of its own, as wide
 Btn btns[56];
@@ -286,6 +286,38 @@ scr::Level worst(const scr::Dev* d, int n) {
   return w;
 }
 
+// The overview's cards and their devices: a tap on a card opens them
+enum Group : uint8_t { G_ALL, G_ENGINE, G_SOLAR, G_BATTERY, G_LOADS };
+bool inGroup(uint8_t rt, uint8_t g) {
+  const bool eng = rt == vble::REC_ORION_XS, sol = rt == vble::REC_SOLAR;
+  const bool bat = rt == vble::REC_BATTERY_MONITOR || rt == vble::REC_BMS || rt == vble::REC_SMART_LITHIUM;
+  switch (g) {
+    case G_ENGINE: return eng;
+    case G_SOLAR: return sol;
+    case G_BATTERY: return bat;
+    case G_LOADS: return !eng && !sol && !bat;  // the Orion-Tr and the rest that takes from the battery
+    default: return true;
+  }
+}
+int groupCount(const scr::Dev* d, int n, uint8_t g, int* first = nullptr) {
+  int k = 0;
+  for (int i = 0; i < n; i++)
+    if (inGroup(d[i].rt, g)) {
+      if (!k && first) *first = i;
+      k++;
+    }
+  return k;
+}
+const char* groupTitle(uint8_t g) {
+  switch (g) {
+    case G_ENGINE: return tr("Engine");
+    case G_SOLAR: return tr("Solar");
+    case G_BATTERY: return tr("Battery");
+    case G_LOADS: return tr("Loads");
+    default: return tr("Devices");
+  }
+}
+
 // 820 Wh, 1,24 kWh
 void energy(char* out, size_t n, double wh) {
   if (wh < 999.5) scr::fmt(out, n, true, wh, 0, "Wh");
@@ -451,6 +483,7 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
       }
     }
     sourceCard(g, fl.two ? ENG_Y : MID_Y, ICON_BOLT14, tr("Engine"), t, unit, ncol, l1, DIM, l2, c2, fl.engOn);
+    if (m.units) reg(SRC_X, fl.two ? ENG_Y : MID_Y, SRC_W, SRC_H, A_GROUP, G_ENGINE, true);
   }
   if (showSol) {
     const char* unit = "W";
@@ -473,6 +506,7 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
       if (*so.problem) snprintf(l2, sizeof(l2), "%s", so.problem), c2 = levelColor(so.level);
     }
     sourceCard(g, fl.two ? SOL_Y : MID_Y, ICON_SUN14, tr("Solar"), t, unit, ncol, l1, DIM, l2, c2, fl.solOn);
+    reg(SRC_X, fl.two ? SOL_Y : MID_Y, SRC_W, SRC_H, A_GROUP, G_SOLAR, true);
   }
   fl.midOn = !fl.two && (fl.engOn || fl.solOn);
 
@@ -545,9 +579,9 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
       const Piece p[] = {{u, INK}, {"V", FILL_UNIT}};
       pieces(g, &fT, br, 234, p, 2, 2);
     }
-    // tap the battery: read the status aloud, and silence the alarm
-    if (ui.voice || in.socAlarm) reg(BAT_X, BAT_Y, BAT_W, BAT_H, A_SAY, 0, true);
   }
+  // tap the battery: the SmartShunt and the batteries (the voice is on the SmartShunt's page)
+  if (groupCount(d, n, G_BATTERY)) reg(BAT_X, BAT_Y, BAT_W, BAT_H, A_GROUP, G_BATTERY, true);
 
   // ---- right: what the boat uses, worked out as what charges minus what goes into the battery. A
   // charger that is not measured (shore power) would make it too low, or below zero: then it is not
@@ -576,6 +610,7 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
     } else {
       figure(g, &fV, lx, LOAD_Y + 54, "–", "", FAINT, UNIT, lw, 0, 30.0f / 32);
     }
+    if (groupCount(d, n, G_LOADS)) reg(LOAD_X, LOAD_Y, LOAD_W, LOAD_H, A_GROUP, G_LOADS, true);  // the Orion-Tr …
   }
 
   int rects[2][4];
@@ -886,6 +921,29 @@ void toast(lgfx::LovyanGFX& g, const char* msg, int y, int h) {
 // Every device with its state and values, like the Cerbo's device list
 void menuList(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info& in) {
   const int top = 52, rowH = 38, step = 44, rows = (CH - top + step - rowH) / step;
+  if (ui.group) {  // from a card on the overview: only its devices, and back to the overview
+    int idx[24], k = 0;
+    for (int i = 0; i < n && k < 24; i++)
+      if (inGroup(d[i].rt, ui.group)) idx[k++] = i;
+    int right = listArrows(g, ui, k, rows, W - 10);
+    header(g, groupTitle(ui.group), right);
+    for (int r = 0; r < rows && ui.scroll + r < k; r++) {
+      int i = idx[ui.scroll + r], y = top + r * step;
+      scr::Summary s = scr::summary(d[i]);
+      card(g, 10, y, W - 20, rowH, CARD);
+      dot(g, 26, y + rowH / 2, levelColor(s.level, OK));
+      const uint32_t hc = s.level >= scr::L_WARN ? levelColor(s.level) : INK;
+      int hw = width(g, &fS, s.head);
+      text(g, &fS, W - 36, y + rowH / 2 + 1, s.head, hc, textdatum_t::middle_right, 150);
+      if (hw > 150) hw = 150;
+      text(g, &fS, W - 22, y + rowH / 2, "›", FAINT, textdatum_t::middle_center);
+      text(g, &fSM, 41, y + 17, d[i].name, INK, textdatum_t::baseline_left, W - 36 - hw - 12 - 41);
+      text(g, &fT, 41, y + 32, s.line, s.level >= scr::L_WARN ? levelColor(s.level) : DIM, textdatum_t::baseline_left,
+           W - 36 - hw - 12 - 41);
+      reg(10, y, W - 20, rowH, A_DEV, i, true);
+    }
+    return;
+  }
   int bs = width(g, &fSM, tr("Settings")) + 28, ba = width(g, &fSM, tr("+ Add")) + 28;
   if (bs < 84) bs = 84;
   if (ba < 66) ba = 66;
@@ -1020,7 +1078,7 @@ int cells(const scr::Dev& x, const scr::Summary& s, Cell* out) {
   return k;
 }
 
-void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n) {
+void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in) {
   if (ui.sel < 0 || ui.sel >= n) {
     ui.view = V_LIST;
     return;
@@ -1035,6 +1093,11 @@ void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n) {
     int dw = width(g, &fSM, dl) + 28;
     button(g, W - 10 - dw, 10, dw, 32, dl, A_DELETE, 0, ui.armed ? B_ALERT : B_DANGER);
     right = W - 10 - dw - 8;
+  }
+  // the SmartShunt's page: tap the speaker to hear the battery's status
+  if (x.rt == vble::REC_BATTERY_MONITOR && in.voiceOk && ui.voice) {
+    iconButton(g, right - 40, 10, 40, 32, ICON_SPEAKER16, A_SAY, true);
+    right -= 48;
   }
   header(g, x.name, right);
   // the values in cells, three to a row
@@ -1423,7 +1486,7 @@ void menuBackup(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
 
 void menu(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in) {
   switch (ui.view) {
-    case V_DEVICE: menuDevice(g, ui, d, n); break;
+    case V_DEVICE: menuDevice(g, ui, d, n, in); break;
     case V_SETTINGS: menuSettings(g, ui, in); break;
     case V_NEAR: menuNear(g, ui, in); break;
     case V_KEY: menuKey(g, ui); break;
@@ -1678,11 +1741,23 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
                        ALARM[] = {0, 10, 15, 20, 25, 30, 40, 50};  // %, 0 = off
   bool keepMsg = false;
   switch (b->act) {
-    case A_TAB:  // Menu always opens on the device list
+    case A_TAB:  // Menu always opens on the whole device list
       ui.page = (Page)b->arg;
       ui.view = V_LIST;
       ui.scroll = 0;
+      ui.group = 0;
       break;
+    case A_GROUP: {  // a card on the overview: its one device, or a list of its devices
+      int first = -1, k = groupCount(d, n, (uint8_t)b->arg, &first);
+      if (!k) break;
+      ui.page = P_MENU;
+      ui.group = (uint8_t)b->arg;
+      ui.scroll = 0;
+      ui.armed = false;
+      if (k == 1) ui.view = V_DEVICE, ui.sel = first;
+      else ui.view = V_LIST;
+      break;
+    }
     case A_SAY:  // also silences the alarm
       if (a.say) a.say();
       break;
@@ -1818,6 +1893,13 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
       break;
     }
     case A_BACK:
+      if (ui.group && (ui.view == V_LIST || (ui.view == V_DEVICE && groupCount(d, n, ui.group) <= 1))) {
+        ui.page = P_HOME;  // opened from the overview: back there
+        ui.view = V_LIST;
+        ui.group = 0;
+        ui.scroll = 0;
+        break;
+      }
       ui.view = ui.view == V_KEY ? V_NEAR : ui.view == V_WIFI || ui.view == V_BACKUP ? V_SETTINGS
               : ui.view == V_NETS ? V_WIFI : ui.view == V_PASS ? V_NETS : V_LIST;
       memset(ui.pass, 0, sizeof(ui.pass));
@@ -1872,6 +1954,7 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
       }
       if (a.deleteDevice && ui.sel >= 0 && ui.sel < n) a.deleteDevice(ui.sel);
       ui.armed = false;
+      ui.group = 0;
       ui.view = V_LIST;
       ui.scroll = 0;
       break;

@@ -30,6 +30,7 @@ DOWN = '<path d="M2 4l4 4 4-4"/>'
 GEAR = ('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1'
         'M4.9 19.1L7 17M17 7l2.1-2.1"/>')
 WIFI = '<path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1" fill="#000"/>'
+SPEAKER = '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>'
 LOGO = ('<svg xmlns="http://www.w3.org/2000/svg" width="52" height="52" viewBox="0 0 52 52">'
         '<rect x="4" y="10" width="40" height="34" rx="7" fill="none" stroke="#000" stroke-width="4"/>'
         '<rect x="44" y="20" width="5" height="14" rx="2" fill="#000"/>'
@@ -39,7 +40,7 @@ ICONS = [  # name, (w, h, alpha)
     ("BOLT14", icon(BOLT, 14, cap="butt")), ("SUN14", icon(SUN, 14, cap="butt")), ("BATT14", icon(BATT, 14, cap="butt")),
     ("BULB14", icon(BULB, 14)), ("FLOW15", icon(FLOW, 15)), ("SUN15", icon(SUN, 15)), ("CHART15", icon(CHART, 15)),
     ("MENU15", icon(MENU, 15)), ("UP12", icon(UP, 12, 12, "butt")), ("DOWN12", icon(DOWN, 12, 12, "butt")),
-    ("WIFI14", icon(WIFI, 14)), ("LOGO52", (52, 52, alpha(LOGO, 52, 52))),
+    ("WIFI14", icon(WIFI, 14)), ("SPEAKER16", icon(SPEAKER, 16)), ("LOGO52", (52, 52, alpha(LOGO, 52, 52))),
 ]
 
 # The overview's lines between the cards (480 x 268, as in the design). Each one is drawn only in

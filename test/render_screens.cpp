@@ -428,6 +428,28 @@ int main() {
       }
       ui.page = screen::P_HOME; ui.view = screen::V_LIST;
       std::vector<scr::Dev> d4 = at(120000);
+      // a tap on a card on the overview: its devices, or its one device
+      {
+        screen::Ui u3; u3.page = screen::P_HOME;
+        screen::Actions na;
+        struct { int x, y; const char* f; } taps[] = {{70, 60, "test/out/68a-tap-engine.ppm"}, {258, 140, "test/out/68b-tap-battery.ppm"},
+                                                      {70, 200, "test/out/68c-tap-solar.ppm"}, {418, 130, "test/out/68d-tap-loads.ppm"}};
+        for (auto& t : taps) {
+          u3 = screen::Ui(); u3.page = screen::P_HOME;
+          screen::draw(s, u3, d4.data(), d4.size(), dm, 120000);
+          bool hit = screen::press(u3, t.x, t.y, d4.data(), d4.size(), dm, na);
+          screen::draw(s, u3, d4.data(), d4.size(), dm, 120000);
+          save(s, t.f);
+          printf("  (tap %d,%d: %s, %s)\n", t.x, t.y, hit ? "opens" : "nothing", u3.view == screen::V_DEVICE ? "one device" : "a list");
+        }
+        // back from the list: the overview again
+        u3 = screen::Ui(); u3.page = screen::P_HOME;
+        screen::draw(s, u3, d4.data(), d4.size(), dm, 120000);
+        screen::press(u3, 70, 60, d4.data(), d4.size(), dm, na);
+        screen::draw(s, u3, d4.data(), d4.size(), dm, 120000);
+        screen::press(u3, 30, 26, d4.data(), d4.size(), dm, na);
+        printf("  (back from the engine's list: %s)\n", u3.page == screen::P_HOME ? "the overview" : "NOT the overview");
+      }
       ui.night = true; page(s, ui, d4, dm, "test/out/69a-demo-engine-night.ppm");
       ui.page = screen::P_SOLAR; page(s, ui, d4, dm, "test/out/69b-demo-solar-night.ppm");
       ui.page = screen::P_MENU; ui.view = screen::V_SETTINGS; page(s, ui, d4, dm, "test/out/69c-demo-settings-night.ppm");

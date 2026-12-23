@@ -98,6 +98,7 @@ struct Ui {
   Page page = P_HOME;
   View view = V_LIST;
   int sel = -1;         // device (V_DEVICE)
+  uint8_t group = 0;    // opened from a card on the overview: only its devices (engine, sun, battery, loads)
   int scroll = 0;       // first row shown in a list
   uint64_t mac = 0;     // device being added
   char who[40] = "";

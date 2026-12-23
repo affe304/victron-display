@@ -16,7 +16,11 @@ Se "Det här är inte kontrollerat" längst ner.
   laddas ur), längst ner spänning och ström, förbrukade Ah sedan fullt (från SmartShunten) och startbatteriet.
   **Förbrukare** räknas fram: motorladdningen (Orion XS ut) plus solen minus det som går in i batteriet. Orion-Tr tar
   från batteriet och räknas därför in av sig själv. En laddare som inte mäts (landström) gör siffran för låg; blir
-  den under noll visas "–". Tryck på batteriet för att höra status (och tysta larmet). TTG är dämpad:
+  den under noll visas "–".
+- **Tryck på en ruta** i översikten (1.2.1) för att se dess enheter: Motor visar Orion XS, Batteri SmartShunten och
+  batterierna (SuperPack), Sol regulatorerna och Förbrukare Orion-Tr och det övriga. Är det bara en enhet öppnas den
+  direkt. Tillbaka går till översikten. Status uppläst: högtalarknappen på SmartShuntens sida. Larmet tystas med
+  den röda raden. TTG är dämpad:
   SmartShuntens egen siffra jämnas ut över cirka 5 minuter (som strömmen, inte som tiden), så ett kylskåp som
   slår av och på inte flyttar den flera timmar, och den avrundas grövre ju längre den är (minuter under en timme,
   5 min under 10 h, 15 min under 2 dygn, hela timmar därefter). En kort laddning under 2 minuter nollställer
