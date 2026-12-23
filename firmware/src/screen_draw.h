@@ -50,6 +50,7 @@ struct Info {
   int8_t inet = -1;           // internet: -1 not known, 0 no, 1 yes
   const char* latest = "";    // the newest version on GitHub, "" if not asked yet
   bool newer = false;
+  uint32_t updAgeS = 0;       // how long ago latest was read: the answer is not looked for again until asked
   const char* updErr = "";
   // the low state of charge alarm
   bool socAlarm = false, socAlarmAcked = false;

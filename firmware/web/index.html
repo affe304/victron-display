@@ -102,15 +102,15 @@ const SV={
 'Check for update':'Sök efter uppdatering','Or install from a file:':'Eller installera från en fil:','Install {0}':'Installera {0}',
 'Internet':'Internet','No internet':'Inget internet','Checking internet …':'Kontrollerar internet …',
 'Version {0} is available. Install it under Settings, Update the display.':'Version {0} finns. Installera den under Inställningar, Uppdatera skärmen.',
-'Version {0} is available on GitHub.':'Version {0} finns på GitHub.','This is the latest version.':'Det här är den senaste versionen.',
+'Version {0} is available online.':'Version {0} finns online.','This is the latest version.':'Det här är den senaste versionen.',
 'Checked {0} ago.':'Kontrollerat för {0} sedan.','{0} min':'{0} min','{0} h':'{0} tim','less than a minute':'mindre än en minut',
-'The display restarts and checks GitHub. It takes about 20 seconds.':'Skärmen startar om och kollar GitHub. Det tar ungefär 20 sekunder.',
+'The display restarts and checks online. It takes about 20 seconds.':'Skärmen startar om och kollar online. Det tar ungefär 20 sekunder.',
 'The display restarts, downloads and installs. It takes about a minute.':'Skärmen startar om, laddar ner och installerar. Det tar ungefär en minut.',
-'There is no newer version on GitHub.':'Det finns ingen nyare version på GitHub.','The display could not connect to the WiFi network.':'Skärmen kunde inte ansluta till WiFi-nätet.',
+'There is no newer version online.':'Det finns ingen nyare version online.','The display could not connect to the WiFi network.':'Skärmen kunde inte ansluta till WiFi-nätet.',
 'The display has no internet, so it cannot fetch updates. It needs a WiFi network with internet; its own network has none.':'Skärmen har inget internet och kan därför inte hämta uppdateringar. Den behöver ett WiFi med internet; dess eget nät har inget.',
 'Not checked yet.':'Inte kontrollerat än.',
 'The display is not connected to a network with internet.':'Skärmen är inte ansluten till ett nät med internet.','No newer version is known. Check for updates first.':'Ingen nyare version är känd. Sök efter uppdatering först.',
-'No release found on GitHub':'Hittade ingen version på GitHub','The version file on GitHub is not valid':'Versionsfilen på GitHub är ogiltig','GitHub did not give the file size':'GitHub gav ingen filstorlek','Close':'Stäng','Delete':'Ta bort','Really delete':'Ta bort på riktigt',
+'No version found online':'Ingen version hittades online','The version file online is not valid':'Versionsfilen online är felaktig','The file size was not given':'Filens storlek angavs inte','Close':'Stäng','Delete':'Ta bort','Really delete':'Ta bort på riktigt',
 'Off':'Av','Low power':'Låg effekt','Fault':'Fel','Storage':'Lagring','Equalize':'Utjämning','On':'På','Power supply':'Strömförsörjning','External control':'Extern styrning','State {0}':'Läge {0}','No values':'Inga värden',
 'Not heard right now. Is the display too far away?':'Hörs inte just nu. Är skärmen för långt bort?','Instant readout is off in the device. Turn it on in VictronConnect.':'Instant readout är avstängt i enheten. Slå på det i VictronConnect.',
 'The Cerbo has no place for this device type.':'Cerbon har ingen plats för den här enhetstypen.','Wrong key. Copy it again in VictronConnect.':'Fel nyckel. Kopiera den igen i VictronConnect.',
@@ -192,9 +192,9 @@ function draw(){const s=S,w=s.wifi,c=s.cerbo,ok=s.dev.filter(x=>x.age!=null&&x.a
  $('fw').textContent=T('Installed version: {0}',s.fw)+(c.drv?T('. Driver on the Cerbo: {0}',c.drv):'')+(c.venus?T('. Venus OS: {0}',c.venus):'')}
 function ago(t){return t<60?T('less than a minute'):t<5400?T('{0} min',Math.round(t/60)):T('{0} h',Math.round(t/3600))}
 function drawUpd(){const ne=S.net||{},st=ne.st,busy=st=='checking'||st=='installing';
- const[k,t]=st=='installing'?['ok',T('The display restarts, downloads and installs. It takes about a minute.')]:st=='checking'?['dim',T('The display restarts and checks GitHub. It takes about 20 seconds.')]
+ const[k,t]=st=='installing'?['ok',T('The display restarts, downloads and installs. It takes about a minute.')]:st=='checking'?['dim',T('The display restarts and checks online. It takes about 20 seconds.')]
   :ne.inet===false?['warn',T('The display has no internet, so it cannot fetch updates. It needs a WiFi network with internet; its own network has none.')]
-  :ne.latest?[ne.newer?'ok':'dim',(ne.newer?T('Version {0} is available on GitHub.',ne.latest):T('This is the latest version.'))+' '+T('Checked {0} ago.',ago(ne.checked))]:['dim',T('Not checked yet.')];
+  :ne.latest?[ne.newer?'ok':'dim',(ne.newer?T('Version {0} is available online.',ne.latest):T('This is the latest version.'))+' '+T('Checked {0} ago.',ago(ne.checked))]:['dim',T('Not checked yet.')];
  $('upNet').className=k;$('upNet').textContent=t;$('uNet').hidden=!ne.newer||busy;$('uNet').textContent=T('Install {0}',ne.latest||'');$('uCheck').disabled=busy||ne.inet===false;
  $('nuErr').textContent=ne.err&&!busy?T(ne.err):''}
 function drawPgn(){const b=S.n2k,P=b.pgn||[];

@@ -169,8 +169,13 @@ int main() {
     for (int i = 0; i < 6; i++) { snprintf(nets[i].ssid, sizeof(nets[i].ssid), "%s", names[i]); nets[i].rssi = rs[i]; nets[i].open = i == 4; }
     screen::Info w = in;
     w.staWanted = true; w.staOk = true; w.staSsid = "Marina Guest"; snprintf(w.ip, sizeof(w.ip), "10.20.31.44");
-    w.nets = nets; w.netsN = 6; w.inet = 1; w.latest = "1.0.2"; w.newer = true;
+    w.nets = nets; w.netsN = 6; w.inet = 1; w.latest = "1.0.2"; w.newer = true; w.updAgeS = 40;
     ui.view = screen::V_WIFI; page(s, ui, v, w, "test/out/20-wifi.ppm");
+    { screen::Info u = w; u.latest = "1.0.0"; u.newer = false; u.updAgeS = 3 * 3600 + 600;  // an answer from hours ago
+      page(s, ui, v, u, "test/out/20b-wifi-checked-hours-ago.ppm");
+      scr::lang = scr::LANG_SV; u.updAgeS = 240; page(s, ui, v, u, "test/out/20c-wifi-up-to-date-sv.ppm");
+      scr::lang = scr::LANG_FI; u.latest = "1.0.2"; u.newer = true; page(s, ui, v, u, "test/out/20d-wifi-newer-fi.ppm");
+      scr::lang = scr::LANG_EN; }
     ui.view = screen::V_NETS; ui.scroll = 0; page(s, ui, v, w, "test/out/21-wifi-nets.ppm");
     ui.view = screen::V_PASS; snprintf(ui.ssid, sizeof(ui.ssid), "Hemma 5G"); snprintf(ui.pass, sizeof(ui.pass), "Segla2024"); ui.kb = 0;
     page(s, ui, v, w, "test/out/22-wifi-pass.ppm");

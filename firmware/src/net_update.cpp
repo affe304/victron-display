@@ -55,6 +55,7 @@ State state() {
   if (checked) {
     snprintf(s.latest, sizeof(s.latest), "%s", latest.c_str());
     s.newer = compareVersions(latest.c_str(), FW_VERSION) > 0;
+    s.ageS = (millis() - checkedAt) / 1000;
   }
   snprintf(s.err, sizeof(s.err), "%s", error.c_str());
   return s;

@@ -1564,6 +1564,7 @@ static void serviceScreen() {
   info.inet = up.inet;
   info.latest = up.latest;
   info.newer = up.newer;
+  info.updAgeS = up.ageS;
   info.updErr = up.err;
   info.unixNow = unixNow();
   info.histCount = hist::count();

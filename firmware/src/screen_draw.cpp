@@ -1163,8 +1163,17 @@ void menuWifi(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   text(g, &fSM, x0, y + 23, t, INK, textdatum_t::baseline_left);
   col = DIM;
   if (*in.updErr) snprintf(t, sizeof(t), "%s", tr(in.updErr)), col = BAD;
-  else if (*in.latest && in.newer) snprintf(t, sizeof(t), tr("Version %s is available"), in.latest), col = ACC;
-  else if (*in.latest) snprintf(t, sizeof(t), "%s", tr("Up to date")), col = OK;
+  else if (*in.latest) {
+    // when it was looked for: the answer is from the last check (at a start, or Check), not from now
+    char ago[24];
+    uint32_t m = (in.updAgeS + 30) / 60;
+    if (m < 1) snprintf(ago, sizeof(ago), "%s", tr("just now"));
+    else if (m < 90) snprintf(ago, sizeof(ago), tr("%u min ago"), (unsigned)m);
+    else if (m < 48 * 60) snprintf(ago, sizeof(ago), tr("%u h ago"), (unsigned)((m + 30) / 60));
+    else snprintf(ago, sizeof(ago), tr("%u days ago"), (unsigned)(m / 1440));
+    if (in.newer) snprintf(t, sizeof(t), tr("Version %s is available · checked %s"), in.latest, ago), col = ACC;
+    else snprintf(t, sizeof(t), tr("Up to date · checked %s"), ago), col = in.updAgeS < 3600 ? OK : DIM;
+  }
   else if (!in.staWanted) snprintf(t, sizeof(t), "%s", tr("Choose a network with internet first."));
   else if (in.inet == 0) snprintf(t, sizeof(t), "%s", tr("No internet")), col = WARN;
   else snprintf(t, sizeof(t), "%s", tr("Not checked yet"));

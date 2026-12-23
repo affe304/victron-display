@@ -196,8 +196,6 @@ static const char* const SV[][2] = {
     {"Choose", "Välj"},
     {"Own network", "Eget nät"},
     {"Version %s", "Version %s"},
-    {"Version %s is available", "Version %s finns"},
-    {"Up to date", "Senaste versionen"},
     {"Choose a network with internet first.", "Välj först ett nät med internet."},
     {"No internet", "Inget internet"},
     {"Not checked yet", "Inte kontrollerat än"},
@@ -285,6 +283,11 @@ static const char* const SV[][2] = {
     {"Signal %d dBm · heard %s ago", "Signal %d dBm · hörd för %s sedan"},
     {"Service battery · engine charging · solar", "Förbrukningsbatteri · motorladdning · sol"},
     {"Bluetooth on, listening for devices …", "Bluetooth på, lyssnar efter enheter …"},
+    {"just now", "nyss"},
+    {"%u h ago", "%u h sedan"},
+    {"%u days ago", "%u dagar sedan"},
+    {"Version %s is available · checked %s", "Version %s finns · kollat %s"},
+    {"Up to date · checked %s", "Senaste versionen · kollat %s"},
 };
 
 static const char* const FI[][2] = {
@@ -481,8 +484,6 @@ static const char* const FI[][2] = {
     {"Choose", "Valitse"},
     {"Own network", "Oma verkko"},
     {"Version %s", "Versio %s"},
-    {"Version %s is available", "Versio %s saatavilla"},
-    {"Up to date", "Ajan tasalla"},
     {"Choose a network with internet first.", "Valitse ensin verkko, jossa on internet."},
     {"No internet", "Ei internetiä"},
     {"Not checked yet", "Ei vielä tarkistettu"},
@@ -570,6 +571,11 @@ static const char* const FI[][2] = {
     {"Signal %d dBm · heard %s ago", "Signaali %d dBm · kuultu %s sitten"},
     {"Service battery · engine charging · solar", "Käyttöakku · moottorilataus · aurinko"},
     {"Bluetooth on, listening for devices …", "Bluetooth päällä, kuunnellaan laitteita …"},
+    {"just now", "juuri äsken"},
+    {"%u h ago", "%u h sitten"},
+    {"%u days ago", "%u päivää sitten"},
+    {"Version %s is available · checked %s", "Versio %s saatavilla · tarkistettu %s"},
+    {"Up to date · checked %s", "Ajan tasalla · tarkistettu %s"},
 };
 
 template <size_t N>

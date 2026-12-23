@@ -90,7 +90,8 @@ WiFi är **av** som standard, eftersom det drar ström. Allt om WiFi finns i en 
 - **Eget nät**: Victron-Display, lösenord victron123, http://192.168.4.1. Där finns webbsidan, där man också kan lägga
   till enheter från skärmdumpar av VictronConnect, som i bryggan.
 - **Version**: Sök letar online efter en ny version, Installera hämtar den. Skärmen startar om för båda och visar
-  sedan WiFi-menyn med svaret.
+  sedan WiFi-menyn med svaret. Svaret visar när det kollades ("Senaste versionen · kollat 3 h sedan"), eftersom
+  skärmen bara letar vid start och när man trycker Sök: en version som kommit ut efteråt syns först efter nästa Sök.
 
 ## Koppla
 CAN-kort (SN65HVD230) för NMEA 2000: **CTX till GPIO21, CRX till GPIO14**, 3V3 och GND.

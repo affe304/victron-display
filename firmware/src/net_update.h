@@ -24,8 +24,9 @@ uint8_t pending();
 // For the screen
 struct State {
   int8_t inet = -1;      // -1 not known, 0 no, 1 yes
-  char latest[16] = "";  // "" until GitHub answered
+  char latest[16] = "";  // "" until the newest version was read online
   bool newer = false;
+  uint32_t ageS = 0;     // seconds since that answer
   char err[96] = "";
 };
 State state();
