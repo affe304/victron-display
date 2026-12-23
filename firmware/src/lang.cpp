@@ -321,9 +321,10 @@ static const char* const SV[][2] = {
     {"The backup is from a newer version. Update the display first.", "Säkerhetskopian är från en nyare version. Uppdatera skärmen först."},
     {"The backup has no devices", "Säkerhetskopian har inga enheter"},
     {"End the demo first.", "Avsluta demon först."},
-    {"It sends no current. What it takes from the service battery is part of Loads on the overview.", "Den skickar ingen ström. Det den tar från servicebatteriet ingår i Förbrukare i översikten."},
-    {"Takes from", "Tar från"},
-    {"It takes from the starter battery, so it is not part of Loads. If it charges the service battery, Loads shows too little.", "Den tar från startbatteriet, så den ingår inte i Förbrukare. Laddar den servicebatteriet visar Förbrukare för lite."},
+    {"Charges", "Laddar"},
+    {"Another battery", "Annat batteri"},
+    {"It charges another battery, such as the bow thruster's. If it takes from the service battery, the SmartShunt measures it as part of Loads.", "Den laddar ett annat batteri, till exempel bogpropellerns. Tar den från servicebatteriet mäter SmartShunten det som en del av Förbrukare."},
+    {"It charges the service battery from the engine, like the Orion XS. It sends no current, so Engine and Loads show less while it charges.", "Den laddar servicebatteriet från motorn, som Orion XS. Den skickar ingen ström, så Motor och Förbrukare visar mindre när den laddar."},
 };
 
 static const char* const FI[][2] = {
@@ -645,9 +646,10 @@ static const char* const FI[][2] = {
     {"The backup is from a newer version. Update the display first.", "Varmuuskopio on uudemmasta versiosta. Päivitä näyttö ensin."},
     {"The backup has no devices", "Varmuuskopiossa ei ole laitteita"},
     {"End the demo first.", "Lopeta esittely ensin."},
-    {"It sends no current. What it takes from the service battery is part of Loads on the overview.", "Se ei lähetä virtaa. Mitä se ottaa käyttöakusta, sisältyy yleiskatsauksen Kulutukseen."},
-    {"Takes from", "Ottaa"},
-    {"It takes from the starter battery, so it is not part of Loads. If it charges the service battery, Loads shows too little.", "Se ottaa starttiakusta, joten se ei sisälly Kulutukseen. Jos se lataa käyttöakkua, Kulutus näyttää liian vähän."},
+    {"Charges", "Lataa"},
+    {"Another battery", "Muu akku"},
+    {"It charges another battery, such as the bow thruster's. If it takes from the service battery, the SmartShunt measures it as part of Loads.", "Se lataa muuta akkua, esimerkiksi keulapotkurin. Jos se ottaa käyttöakusta, SmartShunt mittaa sen osana Kulutusta."},
+    {"It charges the service battery from the engine, like the Orion XS. It sends no current, so Engine and Loads show less while it charges.", "Se lataa käyttöakkua moottorista kuten Orion XS. Se ei lähetä virtaa, joten Moottori ja Kulutus näyttävät vähemmän sen ladatessa."},
 };
 
 template <size_t N>

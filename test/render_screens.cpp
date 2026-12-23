@@ -462,9 +462,12 @@ int main() {
       ui.sel = 3; page(s, ui, d4, dm, "test/out/69i-demo-orion-tr-sv.ppm");
       scr::lang = scr::LANG_FI; page(s, ui, d4, dm, "test/out/69j-demo-orion-tr-fi.ppm");
       scr::lang = scr::LANG_EN; page(s, ui, d4, dm, "test/out/69k-demo-orion-tr.ppm");
-      { std::vector<scr::Dev> d5 = d4; d5[3].trFrom = scr::TR_STARTER; page(s, ui, d5, dm, "test/out/69l-orion-tr-starter.ppm");
-        scr::lang = scr::LANG_SV; page(s, ui, d5, dm, "test/out/69m-orion-tr-starter-sv.ppm");
-        scr::lang = scr::LANG_FI; page(s, ui, d5, dm, "test/out/69o-orion-tr-starter-fi.ppm");
+      { std::vector<scr::Dev> d5 = d4; d5[3].charges = scr::CH_SERVICE;  // the Orion-Tr charging the service battery
+        page(s, ui, d5, dm, "test/out/69l-orion-tr-service.ppm");
+        scr::lang = scr::LANG_SV; page(s, ui, d5, dm, "test/out/69m-orion-tr-service-sv.ppm");
+        ui.sel = 1; page(s, ui, d5, dm, "test/out/69o-xs-charges-sv.ppm"); ui.sel = 3;
+        ui.page = screen::P_HOME; ui.view = screen::V_LIST; page(s, ui, d5, dm, "test/out/69p-overview-3-units-sv.ppm");
+        ui.page = screen::P_MENU; ui.view = screen::V_DEVICE;
         scr::lang = scr::LANG_EN; }
       ui.page = screen::P_HIST; ui.view = screen::V_LIST;
       const char* qn[5] = {"soc", "v", "a", "engine", "solar"};

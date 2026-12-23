@@ -35,6 +35,9 @@ static Pack xs(int st, int err, double io, uint32_t off) {
   Pack p; p.put(0, 8, st); p.put(8, 8, err); p.put(16, 16, s16(14.1, .01)); p.put(32, 16, s16(io, .1)); p.put(48, 16, 1390);
   p.put(64, 16, 230); p.put(80, 32, off); return p;
 }
+static Pack dcdc(int st, uint32_t off) {  // Orion-Tr: state, error, input, output, off reason
+  Pack p; p.put(0, 8, st); p.put(8, 8, 0); p.put(16, 16, 1395); p.put(32, 16, s16(13.5, .01)); p.put(48, 32, off); return p;
+}
 static Pack bms(int err, int k = -1, int lvl = 1, int atd = 1) {
   Pack p; p.put(0, 8, err); p.put(8, 16, 0xFFFF); p.put(24, 16, s16(13.3, .01)); p.put(40, 16, s16(-3.1, .1));
   p.put(56, 2, 1); p.put(58, 2, 1); p.put(60, 2, atd); p.put(62, 2, 2);
@@ -76,6 +79,7 @@ int main() {
   // the Orion XS together
   scr::Dev d[4] = {mk("S", 0x02, shunt(78.4)), mk("X1", 0x0F, xs(3, 0, 21.3, 0)), mk("X2", 0x0F, xs(4, 0, 20.8, 0)),
                    mk("T", 0x04, Pack())};
+  d[3].charges = scr::CH_OTHER;  // the Orion-Tr charges another battery: not part of the engine's charging
   scr::Motor m = scr::motor(d, 4);
   CHECK(m.units == 2 && m.liveUnits == 2 && m.charging && fabs(m.amps - 42.1) < 0.01 && strstr(m.state, "Bulk / Absorption"));
   d[1] = mk("X1", 0x0F, xs(0, 0, 0, 0x80)); d[2] = mk("X2", 0x0F, xs(0, 0, 0, 0x01));
@@ -87,6 +91,20 @@ int main() {
   d[2].age = scr::NEVER;
   m = scr::motor(d, 4);
   CHECK(m.liveUnits == 1 && m.level == scr::L_WARN && strstr(m.problem, "X2"));
+  // as on the Cerbo, a DC-DC charger charges the service battery from the engine unless set otherwise
+  {
+    scr::Dev e[3] = {mk("X1", 0x0F, xs(3, 0, 21.3, 0)), mk("X2", 0x0F, xs(3, 0, 20.8, 0)), mk("T", 0x04, dcdc(3, 0))};
+    m = scr::motor(e, 3);
+    CHECK(m.units == 3 && m.charging && m.blindCharging && fabs(m.amps - 42.1) < 0.01 && m.unitN == 2);
+    CHECK(scr::engineCharger(e[2]) && scr::engineCharger(e[0]));
+    e[2].charges = scr::CH_OTHER;
+    e[1].charges = scr::CH_OTHER;
+    m = scr::motor(e, 3);
+    CHECK(m.units == 1 && !m.blindCharging && fabs(m.amps - 21.3) < 0.01 && !scr::engineCharger(e[2]));
+    scr::Dev f[2] = {mk("X1", 0x0F, xs(0, 0, 0, 0x80)), mk("T", 0x04, dcdc(0, 0x80))};
+    m = scr::motor(f, 2);
+    CHECK(m.engineOff && !m.charging);  // both off with the engine
+  }
 
   // the time to go, calmer
   {

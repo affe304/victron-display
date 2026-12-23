@@ -17,10 +17,12 @@ Se "Det här är inte kontrollerat" längst ner.
   **Förbrukare** räknas fram: motorladdningen (Orion XS ut) plus solen minus det som går in i batteriet. Orion-Tr tar
   från batteriet och räknas därför in av sig själv. En laddare som inte mäts (landström) gör siffran för låg; blir
   den under noll visas "–".
-- **Orion-Tr** skickar ingen ström, bara läge, in- och utspänning. På dess sida väljs **Tar från**: Servicebatteri
-  (förval) eller Startbatteri (1.2.5; ersätter 1.2.2-1.2.4:s fem val och gissningen från spänningarna). Från
-  servicebatteriet ingår det den tar i Förbrukare, eftersom SmartShunten mäter det; från startbatteriet ingår det
-  inte. Sidan säger det med en mening.
+- **DC-DC-laddare** (Orion XS och Orion-Tr, 1.2.6): som på Cerbo GX antas varje laddare ladda servicebatteriet
+  från motorns generator och räknas in i rutan Motor. På laddarens sida, raden **Laddar**, kan det ändras till
+  **Annat batteri** (t.ex. bogpropellerns eller startbatteriet); då räknas den inte i Motor, och tar den från
+  servicebatteriet mäter SmartShunten det som en del av Förbrukare. Orion-Tr skickar ingen ström: laddar den
+  servicebatteriet räknas den in i antalet i Motor men inte i amperen, och sidan säger att Motor och Förbrukare
+  då visar mindre. (Ersätter 1.2.2-1.2.5:s val för Orion-Tr; de läses inte.)
 - **Tryck på en ruta** i översikten (1.2.1) för att se dess enheter: Motor visar Orion XS, Batteri SmartShunten och
   batterierna (SuperPack), Sol regulatorerna och Förbrukare Orion-Tr och det övriga. Är det bara en enhet öppnas den
   direkt. Tillbaka går till översikten. Status uppläst: högtalarknappen på SmartShuntens sida. Larmet tystas med

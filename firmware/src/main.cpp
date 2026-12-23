@@ -98,7 +98,7 @@ struct Device {  // configured by the user
   vble::Decoded dec;        // the latest values
   uint8_t plain[32] = {};   // the latest decrypted payload
   uint8_t plainLen = 0;
-  uint8_t trFrom = 0;  // an Orion-Tr: where it takes from (scr::TrFrom), as chosen on its page
+  uint8_t charges = 0;  // a DC-DC charger: the service battery from the engine, or another (scr::Charges)
 };
 
 struct Seen {  // every Victron product in range
@@ -256,7 +256,7 @@ static void saveDevices() {
     if (d.psu) o["p"] = 1;
     if (d.rt) o["t"] = d.rt;
     o["i"] = d.instance;
-    if (d.trFrom) o["f"] = d.trFrom;
+    if (d.charges) o["c"] = d.charges;
   }
   String s;
   serializeJson(doc, s);
@@ -283,10 +283,7 @@ static void loadConfig() {
     d.psu = (o["p"] | 0) == 1;
     d.rt = o["t"] | 0;
     d.instance = o["i"].is<int>() ? o["i"].as<int>() : freeInstance();  // saved by 1.1.0: none yet
-    // where an Orion-Tr takes from; 1.2.2-1.2.4 kept how it was connected: 2 and 3 were from the starter battery
-    int w = o["w"] | 0;
-    d.trFrom = o["f"].is<int>() ? (o["f"].as<int>() == 1 ? scr::TR_STARTER : scr::TR_SERVICE)
-                                : (w == 2 || w == 3 ? scr::TR_STARTER : scr::TR_SERVICE);
+    d.charges = (o["c"] | 0) == scr::CH_OTHER ? scr::CH_OTHER : scr::CH_SERVICE;  // 1.2.2-1.2.5's choices are not read
     devices.push_back(d);
     if (devices.size() >= MAX_DEVICES) break;
   }
@@ -1364,9 +1361,9 @@ static void actBackupLook() {
   sdRead();
   if (sdOk && sdInfo.state == 1 && !devices.empty()) sdWrite();  // a new card: a backup on it at once
 }
-static void actTrFrom(int i, uint8_t from) {
+static void actCharges(int i, uint8_t c) {
   if (demoOn || i < 0 || i >= (int)devices.size()) return;
-  devices[i].trFrom = from == scr::TR_STARTER ? scr::TR_STARTER : scr::TR_SERVICE;
+  devices[i].charges = c == scr::CH_OTHER ? scr::CH_OTHER : scr::CH_SERVICE;
   saveDevices();
 }
 static const char* actBackupSave() {
@@ -1677,7 +1674,7 @@ static void serviceScreen() {
     v.rt = d.rt;
     v.age = d.lastOk ? now - d.lastOk : scr::NEVER;
     v.wrongKey = d.wrongKey;
-    v.trFrom = d.trFrom;
+    v.charges = d.charges;
     macs[n] = d.mac;
     if (d.lastOk) {
       v.dec = &d.dec;
@@ -1825,7 +1822,7 @@ static void serviceScreen() {
   act.updInstall = actUpdInstall;
   act.demo = actDemo;
   act.backupLook = actBackupLook;
-  act.trFrom = actTrFrom;
+  act.charges = actCharges;
   act.backupSave = actBackupSave;
   act.backupRestore = actBackupRestore;
   if (demoOn) screen::service(demoView, demoN, info, act);

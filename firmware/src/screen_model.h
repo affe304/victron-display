@@ -26,7 +26,7 @@ struct Dev {
   const vble::Decoded* dec = nullptr;  // null: no values yet
   const uint8_t* plain = nullptr;      // decrypted payload, for the BMS bit fields
   uint8_t plainLen = 0;
-  uint8_t trFrom = 0;  // an Orion-Tr: where it takes from (TrFrom), as chosen on its page
+  uint8_t charges = 0;  // a DC-DC charger (Orion XS, Orion-Tr): what it charges (Charges), chosen on its page
 };
 
 enum Level : uint8_t { L_OK, L_INFO, L_WARN, L_BAD };
@@ -58,6 +58,7 @@ struct Motor {
   double amps = 0, watts = 0, inV = 0;
   double unitAmps[4] = {};  // each live unit's current, for "21,3 + 20,7 A"
   int unitN = 0;
+  bool blindCharging = false;  // an Orion-Tr among them charges: it sends no current, so amps is less
   char state[48] = "";
   char problem[96] = "";
   Level level = L_OK;
@@ -128,9 +129,10 @@ struct Summary {
 };
 Summary summary(const Dev& d);
 
-// ---- the Orion-Tr Smart: it sends no current, only its input and output voltages. Where it takes
-// from says whether what it takes is part of Loads on the overview: from the service battery it is (the
-// SmartShunt measures it), from the starter battery it is not.
-enum TrFrom : uint8_t { TR_SERVICE, TR_STARTER };
+// ---- DC-DC chargers (Orion XS, Orion-Tr): as on the Cerbo GX, each is taken to charge the service
+// battery from the engine's alternator, and is part of Engine on the overview, unless its page says it
+// charges another battery (a bow thruster's, the starter battery).
+enum Charges : uint8_t { CH_SERVICE, CH_OTHER };
+bool engineCharger(const Dev& d);
 
 }  // namespace scr

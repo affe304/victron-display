@@ -269,7 +269,7 @@ Motor motor(const Dev* d, int n) {
   const Dev* firstLive = nullptr;
   for (int i = 0; i < n; i++) {
     const Dev& x = d[i];
-    if (x.rt != vble::REC_ORION_XS) continue;
+    if (!engineCharger(x)) continue;
     m.units++;
     char t[96];
     if (!live(x)) {
@@ -306,6 +306,7 @@ Motor motor(const Dev* d, int n) {
     int s = hasSt ? (int)st : -1;
     if (s >= 0 && charging(s)) {
       m.charging = true;
+      if (x.rt == vble::REC_DCDC) m.blindCharging = true;
       const char* name = stateText(s);
       bool dup = false;
       for (int k = 0; k < ns; k++) dup |= !strcmp(states[k], name);
@@ -517,6 +518,10 @@ double TtgCalm::update(bool has, double ttgS, uint32_t ms, double tauS) {
 double ttgRounded(double sec) {
   double step = sec < 3600 ? 60 : sec < 10 * 3600 ? 300 : sec < 48 * 3600 ? 900 : 3600;
   return round(sec / step) * step;
+}
+
+bool engineCharger(const Dev& d) {
+  return (d.rt == vble::REC_ORION_XS || d.rt == vble::REC_DCDC) && d.charges == CH_SERVICE;
 }
 
 }  // namespace scr

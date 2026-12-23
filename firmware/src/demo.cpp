@@ -128,6 +128,7 @@ int devices(uint32_t ms, scr::Dev* out, int max) {
     d.dec = &decs[i];
     d.plain = packs[i].b;
     d.plainLen = 16;
+    if (TYPES[i] == vble::REC_DCDC) d.charges = scr::CH_OTHER;  // the Orion-Tr: the bow thruster's battery
   }
   return n;
 }

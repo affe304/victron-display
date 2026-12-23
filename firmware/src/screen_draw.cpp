@@ -72,7 +72,7 @@ enum Act : uint8_t {
   A_TAB, A_SAY, A_SETTINGS, A_WIFI, A_N2K, A_LANG, A_DIM, A_BRIGHT, A_FLIP, A_THEME, A_VOICE, A_VOL_DN, A_VOL_UP,
   A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_ALARM_DN, A_ALARM_UP, A_HIST_Q, A_HIST_RANGE, A_SOLAR_GRAPH, A_DEMO, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
   A_KBDEL, A_KBSHIFT, A_KBSYM, A_KBOK, A_UPD_CHECK, A_UPD_INSTALL, A_BACK, A_ADD, A_DEV, A_NEAR, A_KEYCH, A_KEYDEL, A_KEYOK, A_DELETE, A_UP, A_DOWN,
-  A_BACKUP_OPEN, A_BK_SAVE, A_BK_RESTORE, A_GROUP, A_TR_FROM
+  A_BACKUP_OPEN, A_BK_SAVE, A_BK_RESTORE, A_GROUP, A_CHARGES
 };
 struct Btn { int16_t x, y, w, h; Act act; int16_t arg; bool round; };  // round: a card of its own, as wide
 Btn btns[56];
@@ -288,21 +288,22 @@ scr::Level worst(const scr::Dev* d, int n) {
 
 // The overview's cards and their devices: a tap on a card opens them
 enum Group : uint8_t { G_ALL, G_ENGINE, G_SOLAR, G_BATTERY, G_LOADS };
-bool inGroup(uint8_t rt, uint8_t g) {
-  const bool eng = rt == vble::REC_ORION_XS, sol = rt == vble::REC_SOLAR;
+bool inGroup(const scr::Dev& x, uint8_t g) {
+  const uint8_t rt = x.rt;
+  const bool eng = scr::engineCharger(x), sol = rt == vble::REC_SOLAR;
   const bool bat = rt == vble::REC_BATTERY_MONITOR || rt == vble::REC_BMS || rt == vble::REC_SMART_LITHIUM;
   switch (g) {
     case G_ENGINE: return eng;
     case G_SOLAR: return sol;
     case G_BATTERY: return bat;
-    case G_LOADS: return !eng && !sol && !bat;  // the Orion-Tr and the rest that takes from the battery
+    case G_LOADS: return !eng && !sol && !bat;  // chargers of another battery, and the rest
     default: return true;
   }
 }
 int groupCount(const scr::Dev* d, int n, uint8_t g, int* first = nullptr) {
   int k = 0;
   for (int i = 0; i < n; i++)
-    if (inGroup(d[i].rt, g)) {
+    if (inGroup(d[i], g)) {
       if (!k && first) *first = i;
       k++;
     }
@@ -467,7 +468,7 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
       if (m.hasA) amps(t, sizeof(t), m.amps);
       else snprintf(t, sizeof(t), "–");
       ncol = m.charging ? INK : FAINT;
-      fl.engOn = m.charging && m.hasA && m.amps > 0.05;
+      fl.engOn = m.charging && ((m.hasA && m.amps > 0.05) || m.blindCharging);
       if (m.units > 1) snprintf(l1, sizeof(l1), tr("%d units · %s"), m.units, *m.state ? m.state : "–");
       else snprintf(l1, sizeof(l1), "%s", *m.state ? m.state : "–");
       if (*m.problem) {
@@ -924,7 +925,7 @@ void menuList(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const 
   if (ui.group) {  // from a card on the overview: only its devices, and back to the overview
     int idx[24], k = 0;
     for (int i = 0; i < n && k < 24; i++)
-      if (inGroup(d[i].rt, ui.group)) idx[k++] = i;
+      if (inGroup(d[i], ui.group)) idx[k++] = i;
     int right = listArrows(g, ui, k, rows, W - 10);
     header(g, groupTitle(ui.group), right);
     for (int r = 0; r < rows && ui.scroll + r < k; r++) {
@@ -1078,6 +1079,19 @@ int cells(const scr::Dev& x, const scr::Summary& s, Cell* out) {
   return k;
 }
 
+// A DC-DC charger: the service battery (from the engine, part of Engine on the overview), or another
+void chargesRow(lgfx::LovyanGFX& g, const scr::Dev& x, int y) {
+  card(g, 10, y, W - 20, 52, CARD);
+  text(g, &fS, 22, y + 27, tr("Charges"), INK, textdatum_t::middle_left, 130);
+  const char* lb[2] = {tr("Service battery"), tr("Another battery")};
+  const int sw = (W - 20 - 160 - 6) / 2;
+  int ws[2] = {sw, sw};
+  bool fits = width(g, &fS, lb[0]) <= sw - 8 && width(g, &fS, lb[1]) <= sw - 8;
+  segmented(g, W - 10 - 6 - 2 * sw - 8, y + 8, 36, lb, ws, 2, x.charges == scr::CH_OTHER ? 1 : 0, A_CHARGES,
+            fits ? &fS : &fT);  // arg: scr::CH_SERVICE, scr::CH_OTHER
+  if (demoNow) nb -= 2;  // the demo's made-up devices: shown, not changed
+}
+
 void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in) {
   if (ui.sel < 0 || ui.sel >= n) {
     ui.view = V_LIST;
@@ -1124,22 +1138,15 @@ void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info
     else if (sec < 90) snprintf(ago, sizeof(ago), "%u s", (unsigned)sec);
     else snprintf(ago, sizeof(ago), "%u min", (unsigned)((sec + 30) / 60));
   }
-  if (x.rt == vble::REC_DCDC) {
-    // the Orion-Tr sends no current: where it takes from says whether that is part of Loads
-    card(g, 10, y, W - 20, 52, CARD);
-    text(g, &fS, 22, y + 27, tr("Takes from"), INK, textdatum_t::middle_left, 130);
-    const char* lb[2] = {tr("Service battery"), tr("Starter battery")};
-    const int sw = (W - 20 - 160 - 6) / 2;
-    int ws[2] = {sw, sw};
-    bool fits = width(g, &fS, lb[0]) <= sw - 8 && width(g, &fS, lb[1]) <= sw - 8;
-    segmented(g, W - 10 - 6 - 2 * sw - 8, y + 8, 36, lb, ws, 2, x.trFrom == scr::TR_STARTER ? 1 : 0, A_TR_FROM,
-              fits ? &fS : &fT);  // arg 0: scr::TR_SERVICE, 1: scr::TR_STARTER
-    if (demoNow) nb -= 2;  // the demo's made-up devices: shown, not changed
+  if (x.rt == vble::REC_DCDC) {  // what a DC-DC charger charges: the service battery from the engine, or another
+    chargesRow(g, x, y);
     wrap(g, &fT, 12, y + 74,
-         tr(x.trFrom == scr::TR_STARTER
-                ? "It takes from the starter battery, so it is not part of Loads. If it charges the service battery, Loads shows too little."
-                : "It sends no current. What it takes from the service battery is part of Loads on the overview."),
+         tr(x.charges == scr::CH_OTHER
+                ? "It charges another battery, such as the bow thruster's. If it takes from the service battery, the SmartShunt measures it as part of Loads."
+                : "It charges the service battery from the engine, like the Orion XS. It sends no current, so Engine and Loads show less while it charges."),
          DIM, W - 24, 15);
+  } else if (x.rt == vble::REC_ORION_XS) {
+    chargesRow(g, x, y);
   } else if (x.rt == vble::REC_BATTERY_MONITOR) {
     // the overview says the battery is idle while the current, either way, is below this; and a
     // beep and the voice under this state of charge
@@ -1764,8 +1771,8 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
       ui.scroll = 0;
       ui.group = 0;
       break;
-    case A_TR_FROM:
-      if (a.trFrom && ui.sel >= 0 && ui.sel < n) a.trFrom(ui.sel, (uint8_t)b->arg);
+    case A_CHARGES:
+      if (a.charges && ui.sel >= 0 && ui.sel < n) a.charges(ui.sel, (uint8_t)b->arg);
       break;
     case A_GROUP: {  // a card on the overview: its one device, or a list of its devices
       int first = -1, k = groupCount(d, n, (uint8_t)b->arg, &first);
