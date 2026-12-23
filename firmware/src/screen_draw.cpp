@@ -72,7 +72,7 @@ enum Act : uint8_t {
   A_TAB, A_SAY, A_SETTINGS, A_WIFI, A_N2K, A_LANG, A_DIM, A_BRIGHT, A_FLIP, A_THEME, A_VOICE, A_VOL_DN, A_VOL_UP,
   A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_ALARM_DN, A_ALARM_UP, A_HIST_Q, A_HIST_RANGE, A_SOLAR_GRAPH, A_DEMO, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
   A_KBDEL, A_KBSHIFT, A_KBSYM, A_KBOK, A_UPD_CHECK, A_UPD_INSTALL, A_BACK, A_ADD, A_DEV, A_NEAR, A_KEYCH, A_KEYDEL, A_KEYOK, A_DELETE, A_UP, A_DOWN,
-  A_BACKUP_OPEN, A_BK_SAVE, A_BK_RESTORE, A_GROUP, A_TR_WAY, A_TR_OPEN
+  A_BACKUP_OPEN, A_BK_SAVE, A_BK_RESTORE, A_GROUP, A_TR_FROM
 };
 struct Btn { int16_t x, y, w, h; Act act; int16_t arg; bool round; };  // round: a card of its own, as wide
 Btn btns[56];
@@ -1000,15 +1000,6 @@ void menuList(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const 
   if (*ui.msg) toast(g, ui.msg, CH - 50, 40);
 }
 
-// An Orion-Tr's ways (scr::TrWay), and what each means for Loads on the overview
-const char* const TR_NAME[5] = {"Automatic", "Takes from the service battery", "Charges the service battery",
-                                "Not on the service battery", "Charges the bow thruster battery"};
-const char* const TR_WHAT[5] = {
-    "", "It sends no current. What it takes from the service battery is part of Loads on the overview.",
-    "It sends no current. What it gives the service battery is missing from Loads, so Loads shows too little.",
-    "It does not use the service battery, so it is not part of Loads.",
-    "It charges the bow thruster battery from the service battery. It sends no current: what it takes is part of Loads on the overview."};
-
 // The values of one device in cells, as on its page
 struct Cell { const char* k; char v[32]; const char* u; uint32_t c; };
 int cells(const scr::Dev& x, const scr::Summary& s, Cell* out) {
@@ -1057,7 +1048,7 @@ int cells(const scr::Dev& x, const scr::Summary& s, Cell* out) {
     case vble::REC_DCDC:
       put("State", s.head, sc);
       add("Input", "/Dc/In/V", 2, "V");
-      add(x.works == scr::TR_BOW ? "Bow thruster battery" : "Output", "/Dc/0/Voltage", 2, "V");
+      add("Output", "/Dc/0/Voltage", 2, "V");
       break;
     case vble::REC_SOLAR:
       put("State", s.head, sc);
@@ -1134,18 +1125,21 @@ void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info
     else snprintf(ago, sizeof(ago), "%u min", (unsigned)((sec + 30) / 60));
   }
   if (x.rt == vble::REC_DCDC) {
-    // the Orion-Tr sends no current: how it is connected says where what it takes goes. One row with the
-    // choice; a tap opens the choices.
+    // the Orion-Tr sends no current: where it takes from says whether that is part of Loads
     card(g, 10, y, W - 20, 52, CARD);
-    text(g, &fT, 22, y + 19, tr("How it is connected"), DIM, textdatum_t::baseline_left, W - 60);
-    const uint8_t way = scr::trWay(x);
-    if (x.works) snprintf(t, sizeof(t), "%s", tr(TR_NAME[x.works]));
-    else snprintf(t, sizeof(t), tr("Automatic · %s"), tr(x.guess ? TR_NAME[x.guess] : "not known yet"));
-    text(g, &fSM, 22, y + 39, t, INK, textdatum_t::baseline_left, W - 60);
-    text(g, &fS, W - 22, y + 26, "›", FAINT, textdatum_t::middle_center);
-    reg(10, y, W - 20, 52, A_TR_OPEN, 0, true);
-    wrap(g, &fT, 12, y + 74, tr(TR_WHAT[way]), DIM, W - 24, 15);
-    if (!x.works && !x.guess) text(g, &fT, 12, y + 104, tr("Automatic: seen from the voltages, with the engine off."), DIM, textdatum_t::baseline_left, W - 24);
+    text(g, &fS, 22, y + 27, tr("Takes from"), INK, textdatum_t::middle_left, 130);
+    const char* lb[2] = {tr("Service battery"), tr("Starter battery")};
+    const int sw = (W - 20 - 160 - 6) / 2;
+    int ws[2] = {sw, sw};
+    bool fits = width(g, &fS, lb[0]) <= sw - 8 && width(g, &fS, lb[1]) <= sw - 8;
+    segmented(g, W - 10 - 6 - 2 * sw - 8, y + 8, 36, lb, ws, 2, x.trFrom == scr::TR_STARTER ? 1 : 0, A_TR_FROM,
+              fits ? &fS : &fT);  // arg 0: scr::TR_SERVICE, 1: scr::TR_STARTER
+    if (demoNow) nb -= 2;  // the demo's made-up devices: shown, not changed
+    wrap(g, &fT, 12, y + 74,
+         tr(x.trFrom == scr::TR_STARTER
+                ? "It takes from the starter battery, so it is not part of Loads. If it charges the service battery, Loads shows too little."
+                : "It sends no current. What it takes from the service battery is part of Loads on the overview."),
+         DIM, W - 24, 15);
   } else if (x.rt == vble::REC_BATTERY_MONITOR) {
     // the overview says the battery is idle while the current, either way, is below this; and a
     // beep and the voice under this state of charge
@@ -1507,32 +1501,6 @@ void menuBackup(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   if (*ui.msg) toast(g, ui.msg, 110, 56);
 }
 
-// How an Orion-Tr is connected: the choices, the chosen one marked
-void menuTrWay(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n) {
-  if (ui.sel < 0 || ui.sel >= n || d[ui.sel].rt != vble::REC_DCDC) {
-    ui.view = V_LIST;
-    return;
-  }
-  const scr::Dev& x = d[ui.sel];
-  header(g, tr("How it is connected"));
-  static const uint8_t ORDER[5] = {scr::TR_AUTO, scr::TR_BOW, scr::TR_LOAD, scr::TR_CHARGER, scr::TR_OTHER};
-  char t[96];
-  for (int r = 0; r < 5; r++) {
-    const uint8_t w = ORDER[r];
-    const int y = 52 + r * 43, h = 38;
-    const bool on = x.works == w;
-    card(g, 10, y, W - 20, h, on ? ACC : CARD);
-    if (on) g.fillSmoothRoundRect(12, y + 2, W - 24, h - 4, 4, CARD);
-    g.fillSmoothCircle(30, y + h / 2, 8, on ? ACC : EDGE);
-    g.fillSmoothCircle(30, y + h / 2, on ? 4 : 6, CARD);
-    if (w == scr::TR_AUTO)
-      snprintf(t, sizeof(t), tr("Automatic · %s"), tr(x.guess ? TR_NAME[x.guess] : "not known yet"));
-    else snprintf(t, sizeof(t), "%s", tr(TR_NAME[w]));
-    text(g, &fSM, 46, y + h / 2 + 1, t, INK, textdatum_t::middle_left, W - 70);
-    if (!demoNow) reg(10, y, W - 20, h, A_TR_WAY, w, true);
-  }
-}
-
 void menu(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in) {
   switch (ui.view) {
     case V_DEVICE: menuDevice(g, ui, d, n, in); break;
@@ -1543,7 +1511,6 @@ void menu(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in) 
     case V_NETS: menuNets(g, ui, in); break;
     case V_PASS: menuPass(g, ui); break;
     case V_BACKUP: menuBackup(g, ui, in); break;
-    case V_TRWAY: menuTrWay(g, ui, d, n); break;
     default: menuList(g, ui, d, n, in); break;
   }
 }
@@ -1797,10 +1764,8 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
       ui.scroll = 0;
       ui.group = 0;
       break;
-    case A_TR_OPEN: ui.view = V_TRWAY; break;
-    case A_TR_WAY:  // chosen: back to the Orion-Tr's page, which says what it means
-      if (a.trWay && ui.sel >= 0 && ui.sel < n) a.trWay(ui.sel, (uint8_t)b->arg);
-      ui.view = V_DEVICE;
+    case A_TR_FROM:
+      if (a.trFrom && ui.sel >= 0 && ui.sel < n) a.trFrom(ui.sel, (uint8_t)b->arg);
       break;
     case A_GROUP: {  // a card on the overview: its one device, or a list of its devices
       int first = -1, k = groupCount(d, n, (uint8_t)b->arg, &first);
@@ -1955,7 +1920,7 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
         ui.scroll = 0;
         break;
       }
-      ui.view = ui.view == V_TRWAY ? V_DEVICE : ui.view == V_KEY ? V_NEAR : ui.view == V_WIFI || ui.view == V_BACKUP ? V_SETTINGS
+      ui.view = ui.view == V_KEY ? V_NEAR : ui.view == V_WIFI || ui.view == V_BACKUP ? V_SETTINGS
               : ui.view == V_NETS ? V_WIFI : ui.view == V_PASS ? V_NETS : V_LIST;
       memset(ui.pass, 0, sizeof(ui.pass));
       ui.scroll = 0;

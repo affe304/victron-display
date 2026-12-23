@@ -399,7 +399,7 @@ Charger charger(const Dev& d) {
     fmt(z, sizeof(z), hp, p, 0, "W");
     snprintf(c.values, sizeof(c.values), tr("In %s %s  →  Out %s %s · %s"), a, b, x, y, z);
   } else if (d.rt == vble::REC_DCDC) {  // Orion-Tr Smart measures no current
-    snprintf(c.values, sizeof(c.values), tr(d.works == TR_BOW ? "In %s  →  bow thruster battery %s" : "In %s  →  Out %s"), a, x);
+    snprintf(c.values, sizeof(c.values), tr("In %s  →  Out %s"), a, x);
   } else if (d.rt == vble::REC_SOLAR) {
     fmt(z, sizeof(z), hpv, pv, 0, "W");
     snprintf(c.values, sizeof(c.values), tr("Solar %s  →  %s %s"), z, x, y);
@@ -517,39 +517,6 @@ double TtgCalm::update(bool has, double ttgS, uint32_t ms, double tauS) {
 double ttgRounded(double sec) {
   double step = sec < 3600 ? 60 : sec < 10 * 3600 ? 300 : sec < 48 * 3600 ? 900 : 3600;
   return round(sec / step) * step;
-}
-
-uint8_t trWay(const Dev& d) {
-  if (d.works) return d.works;
-  return d.guess ? d.guess : TR_LOAD;
-}
-
-bool trRunning(const Dev& d) {
-  double st;
-  if (!live(d) || !get(d, "/State", st)) return false;
-  int s = (int)st;
-  return (s >= 3 && s <= 7) || s == 11;
-}
-
-void TrGuess::add(double in, double out, bool charging, bool hasSvc, double svc, bool hasStart, double start) {
-  if (!hasSvc || !hasStart || fabs(svc - start) < 0.3 || in < 5) return;
-  auto clamp = [](int v) { return (int16_t)(v > 60 ? 60 : v < -60 ? -60 : v); };
-  // a little lower than its source while current flows in the cable
-  double ds = fabs(in + 0.1 - svc), dt = fabs(in + 0.1 - start);
-  if (ds > 0.8 && dt > 0.8) return;  // neither
-  if (fabs(ds - dt) < 0.15) return;  // too close to tell
-  from = clamp(from + (ds < dt ? 1 : -1));
-  if (charging) {
-    double dOut = fabs(out - svc);
-    if (dOut < 0.25) to = clamp(to + 1);
-    else if (dOut > 0.5) to = clamp(to - 1);
-  }
-}
-
-uint8_t TrGuess::way() const {
-  if (from >= 10) return TR_LOAD;
-  if (from <= -10) return to >= 5 ? TR_CHARGER : to <= -5 ? TR_OTHER : TR_AUTO;
-  return TR_AUTO;
 }
 
 }  // namespace scr

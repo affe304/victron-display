@@ -17,15 +17,10 @@ Se "Det här är inte kontrollerat" längst ner.
   **Förbrukare** räknas fram: motorladdningen (Orion XS ut) plus solen minus det som går in i batteriet. Orion-Tr tar
   från batteriet och räknas därför in av sig själv. En laddare som inte mäts (landström) gör siffran för låg; blir
   den under noll visas "–".
-- **Orion-Tr** (1.2.2) skickar ingen ström, bara läge, in- och utspänning. På dess sida, raden **Hur den är kopplad**
-  (egen sida med valen, 1.2.4): Automatiskt, **Laddar bogpropellerbatteriet** (från förbrukningsbatteriet; då heter
-  utgången Bogpropellerbatteri på sidan och i listan), Tar från förbrukningsbatteriet, Laddar förbrukningsbatteriet
-  eller Inte på förbrukningsbatteriet. Bogpropellerbatteriet kan inte gissas, det väljs.
-  Automatiskt gissar från spänningarna: ingången jämförs med förbrukningsbatteriet (SmartShunt) och startbatteriet
-  (SmartShuntens aux, annars Orion XS ingång), utgången med förbrukningsbatteriet. Bara när batterierna skiljer
-  minst 0,3 V (motorn av); gissningen sparas. Tar den från förbrukningsbatteriet ingår dess ström i Förbrukare; laddar
-  den förbrukningsbatteriet visar Förbrukare för lite. Tr:ns sida förklarar det med en mening (rutan Förbrukare
-  säger inget om det, från 1.2.3).
+- **Orion-Tr** skickar ingen ström, bara läge, in- och utspänning. På dess sida väljs **Tar från**: Servicebatteri
+  (förval) eller Startbatteri (1.2.5; ersätter 1.2.2-1.2.4:s fem val och gissningen från spänningarna). Från
+  servicebatteriet ingår det den tar i Förbrukare, eftersom SmartShunten mäter det; från startbatteriet ingår det
+  inte. Sidan säger det med en mening.
 - **Tryck på en ruta** i översikten (1.2.1) för att se dess enheter: Motor visar Orion XS, Batteri SmartShunten och
   batterierna (SuperPack), Sol regulatorerna och Förbrukare Orion-Tr och det övriga. Är det bara en enhet öppnas den
   direkt. Tillbaka går till översikten. Status uppläst: högtalarknappen på SmartShuntens sida. Larmet tystas med

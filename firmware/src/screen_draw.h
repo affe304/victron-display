@@ -84,7 +84,7 @@ struct Actions {
   const char* (*updInstall)() = nullptr; // install the newer version (restarts)
   void (*demo)(bool on) = nullptr;       // the demo mode on or off
   void (*backupLook)() = nullptr;        // the backup page opened: look at the SD card again
-  void (*trWay)(int device, uint8_t way) = nullptr;  // an Orion-Tr: how it is connected (scr::TrWay)
+  void (*trFrom)(int device, uint8_t from) = nullptr;  // an Orion-Tr: where it takes from (scr::TrFrom)
   const char* (*backupSave)() = nullptr;     // a backup on the card now; nullptr = ok, else an error
   const char* (*backupRestore)() = nullptr;  // put the card's backup back (restarts); nullptr = ok
 };
@@ -93,7 +93,7 @@ struct Actions {
 // overview and the history) is there only while a solar charger is added.
 enum Page : uint8_t { P_HOME, P_HIST, P_MENU, P_SOLAR };
 // Menu opens on the device list. Settings › WiFi › networks › password.
-enum View : uint8_t { V_LIST, V_DEVICE, V_SETTINGS, V_NEAR, V_KEY, V_WIFI, V_NETS, V_PASS, V_BACKUP, V_TRWAY };
+enum View : uint8_t { V_LIST, V_DEVICE, V_SETTINGS, V_NEAR, V_KEY, V_WIFI, V_NETS, V_PASS, V_BACKUP };
 
 struct Ui {
   Page page = P_HOME;
