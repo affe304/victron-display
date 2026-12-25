@@ -335,7 +335,7 @@ static void fuzzScreen() {
   ui.mac = R();
   randomText(ui.who, sizeof(ui.who)); randomText(ui.key, sizeof(ui.key)); randomText(ui.ssid, sizeof(ui.ssid));
   randomText(ui.pass, sizeof(ui.pass)); randomText(ui.msg, sizeof(ui.msg));
-  ui.msgLevel = (scr::Level)rnd(4); ui.kb = (uint8_t)rnd(4); ui.armed = coin(); ui.confirm = (uint8_t)rnd(3);
+  ui.msgLevel = (scr::Level)rnd(4); ui.kb = (uint8_t)rnd(4); ui.armed = coin(); ui.confirm = (uint8_t)rnd(5);
   ui.bright = (uint8_t)rnd(101); ui.flip = coin(); ui.theme = (uint8_t)rnd(screen::T_COUNT + 1); ui.voice = coin(); ui.volume = (uint8_t)rnd(101);
   ui.sleepMin = (uint8_t)rnd(61); ui.idleTenths = (uint8_t)rnd(51); ui.alarmSoc = (uint8_t)rnd(60);
   ui.startTenths = (uint8_t)(coin(4) ? 0 : 100 + rnd(30)); ui.histQ = (uint8_t)rnd(hist::Q_COUNT); ui.histRange = (uint8_t)rnd(3);

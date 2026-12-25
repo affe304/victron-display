@@ -121,7 +121,8 @@ const SV={
 'This is not a backup from the display':'Det här är ingen säkerhetskopia från skärmen','The backup is from a newer version. Update the display first.':'Säkerhetskopian är från en nyare version. Uppdatera skärmen först.',
 'The backup has no devices':'Säkerhetskopian har inga enheter','Factory reset':'Fabriksåterställning',
 'Factory reset: erases the devices, their keys, all settings, WiFi and the history. The backup on the SD card stays.':'Fabriksåterställning: raderar enheterna, deras nycklar, alla inställningar, WiFi och historiken. Säkerhetskopian på SD-kortet ligger kvar.',
-'Erase everything on the display? This cannot be undone.':'Radera allt på skärmen? Det går inte att ångra.','Erased. The display restarts as new.':'Raderat. Skärmen startar om som ny.','End the demo first.':'Avsluta demon först.','{0} min':'{0} min','{0} h':'{0} tim','less than a minute':'mindre än en minut',
+'Erase everything on the display? This cannot be undone.':'Radera allt på skärmen? Det går inte att ångra.',
+'Restore this backup? Its devices and settings replace what the display has now, WiFi too. The display restarts.':'Återställa den här säkerhetskopian? Dess enheter och inställningar ersätter det skärmen har nu, även WiFi. Skärmen startar om.','Erased. The display restarts as new.':'Raderat. Skärmen startar om som ny.','End the demo first.':'Avsluta demon först.','{0} min':'{0} min','{0} h':'{0} tim','less than a minute':'mindre än en minut',
 'The display restarts and checks online. It takes about 20 seconds.':'Skärmen startar om och kollar online. Det tar ungefär 20 sekunder.',
 'The display restarts, downloads and installs. It takes about a minute.':'Skärmen startar om, laddar ner och installerar. Det tar ungefär en minut.',
 'There is no newer version online.':'Det finns ingen nyare version online.','The display could not connect to the WiFi network.':'Skärmen kunde inte ansluta till WiFi-nätet.',
@@ -270,6 +271,7 @@ $('uNet').onclick=()=>run('uNet','nuErr',async()=>{await post('/api/update/onlin
 $('bGet').onclick=()=>run('bGet','bErr',async()=>{const r=await fetch('/api/backup',{method:'POST',headers:{'X-Brygga':'1'}});if(!r.ok)throw Error(T('Something went wrong'));
  const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='spruce-hill-backup.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)});
 $('bGo').onclick=()=>run('bGo','rErr',async()=>{const f=$('bFile').files[0];if(!f)throw Error(T('Choose a file first.'));
+ if(!confirm(T('Restore this backup? Its devices and settings replace what the display has now, WiFi too. The display restarts.')))return;
  const r=await fetch('/api/restore',{method:'POST',headers:{'X-Brygga':'1','Content-Type':'text/plain'},body:await f.text()});const j=await r.json();if(!r.ok)throw Error(T(j.error||'Something went wrong'));
  $('rErr').textContent=T('Restored. The display restarts.')});
 $('fGo').onclick=()=>run('fGo','fErr',async()=>{if(!confirm(T('Erase everything on the display? This cannot be undone.')))return;

@@ -112,18 +112,23 @@ Så att en trasig skärm kan bytas utan att någon lägger in alla enheter igen.
 - **SD-kort** i facket på baksidan (FAT32): skärmen sparar `victron-display-backup.json` där av sig själv några
   sekunder efter att en enhet eller inställning ändrats, och vid start om kortet saknar den.
 - **Byta skärm**: flytta SD-kortet till den nya skärmen (med 1.2.0 eller senare). Har den inga enheter står det
-  **Säkerhetskopia hittad på SD-kortet** i enhetslistan med knappen **Återställ**. Ett tryck, skärmen startar om
-  och allt är som förut.
-- **Fabriksåterställning** (1.5.0): uppe till höger på sidan Säkerhetskopia, två tryck (det andra trycket står i
-  rött och sidan säger vad som raderas). Raderar enheterna, nycklarna, alla inställningar, WiFi och historiken och
+  **Säkerhetskopia hittad på SD-kortet** i enhetslistan med knappen **Återställ**. Den frågar en gång till (hur många
+  enheter och när den sparades), Ja, skärmen startar om och allt är som förut.
+- **Dubbel bekräftelse** (1.5.1): **Återställ** (på sidan Säkerhetskopia och i en ny skärms enhetslista),
+  **Spara nu** över en annan skärms säkerhetskopia och **Fabriksåterställning** frågar alltid en gång till i en ruta
+  över sidan: vad som händer, **Avbryt** till vänster och ett rött **Ja, återställ** / **Ja, ersätt** / **Ja, radera**
+  till höger. Ja sitter inte där det första trycket var, så två tryck på samma ställe gör ingenting, och medan rutan
+  är uppe går inget annat på sidan att trycka på. Släcks skärmen stängs rutan. På webbsidan frågar både Återställ
+  från fil och Fabriksåterställning en gång till innan något görs.
+- **Fabriksåterställning** (1.5.0): uppe till höger på sidan Säkerhetskopia, med frågan ovan. Raderar enheterna, nycklarna, alla inställningar, WiFi och historiken och
   startar om som ny, på engelska. **Säkerhetskopian på SD-kortet ligger kvar**, så den kan läsas tillbaka med
   Återställ. Finns också på webbsidan under Säkerhetskopia (frågar en gång till). Historikens flashminne raderas
   helt, vilket tar några sekunder innan omstarten.
 - **Skyddet**: en skärm skriver av sig själv bara över en säkerhetskopia som den gjort själv (eller återställt från).
   Den gamla skärmens kopia på kortet skrivs alltså inte över av den nya, inte ens om någon lägger till en enhet
-  först. Den nya skärmen kan ersätta den först med **Spara nu**, och då bara efter ett andra tryck.
+  först. Den nya skärmen kan ersätta den först med **Spara nu**, och då bara efter frågan.
 - **På skärmen**: Meny › Inställningar › **Säkerhetskopia**: vad kortet har (aktuell, äldre, från en annan skärm,
-  ingen), **Spara nu** och **Återställ** (två tryck). Utan kort: **Titta igen**.
+  ingen), **Spara nu** och **Återställ** (med frågan, se Dubbel bekräftelse). Utan kort: **Titta igen**.
 - **På webbsidan**: Inställningar › Säkerhetskopia: **Ladda ner säkerhetskopia** (filen till telefonen,
   `spruce-hill-backup.json`) och **Återställ** från en fil. Fungerar utan SD-kort. Filen på SD-kortet heter som
   förut, så en äldre skärm kan läsa den.

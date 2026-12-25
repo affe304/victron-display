@@ -208,6 +208,7 @@ void service(const scr::Dev* d, int n, Info& in, const Actions& a) {
     ui.page = P_HOME;  // it wakes on the overview
     ui.view = V_LIST;
     ui.group = 0;
+    ui.confirm = 0;  // a question that was up goes: it is not answered in the dark
     ui.msg[0] = 0;
     return;
   }

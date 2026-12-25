@@ -193,20 +193,41 @@ int main() {
       b.sd = 0; page(s, ui, v, b, "test/out/25-backup-no-card.ppm");
       b.sd = 2; b.sdDevices = 8; b.sdSaved = b.unixNow - 240; b.sdSame = true; page(s, ui, v, b, "test/out/25b-backup-saved.ppm");
       b.sdSame = false; b.sdForeign = true; b.sdSaved = b.unixNow - 3 * 86400; ui.confirm = 1;
-      page(s, ui, v, b, "test/out/25c-backup-other-display.ppm"); ui.confirm = 0;
+      page(s, ui, v, b, "test/out/25c-backup-other-display-restore-ask.ppm");
+      ui.confirm = 2; page(s, ui, v, b, "test/out/25l-replace-ask.ppm"); ui.confirm = 0;
       scr::lang = scr::LANG_SV; ui.theme = screen::T_NIGHT; page(s, ui, v, b, "test/out/25d-backup-other-sv-night.ppm"); ui.theme = screen::T_DAY;
       // factory reset, pressed once: it says what goes and what stays
-      ui.confirm = 3; page(s, ui, v, b, "test/out/26b-factory-reset-armed-sv.ppm");
-      scr::lang = scr::LANG_FI; page(s, ui, v, b, "test/out/26c-factory-reset-armed-fi.ppm");
+      ui.confirm = 3; page(s, ui, v, b, "test/out/26b-factory-reset-ask-sv.ppm");
+      scr::lang = scr::LANG_FI; page(s, ui, v, b, "test/out/26c-factory-reset-ask-fi.ppm");
       scr::lang = scr::LANG_EN; ui.confirm = 0; b.sdSame = true; b.sdForeign = false;
       page(s, ui, v, b, "test/out/26-backup-with-reset.ppm"); ui.confirm = 3;
-      page(s, ui, v, b, "test/out/26a-factory-reset-armed.ppm"); ui.confirm = 0;
+      page(s, ui, v, b, "test/out/26a-factory-reset-ask.ppm"); ui.confirm = 0;
       scr::lang = scr::LANG_SV;
       std::vector<scr::Dev> none;
       b.realDevices = 0; ui.view = screen::V_LIST;
       page(s, ui, none, b, "test/out/25e-restore-offer-sv.ppm");
       scr::lang = scr::LANG_FI; page(s, ui, none, b, "test/out/25f-restore-offer-fi.ppm");
       scr::lang = scr::LANG_EN; page(s, ui, none, b, "test/out/25g-restore-offer.ppm");
+      {  // Restore asks first, in a box: Cancel does nothing, Yes restores; the first tap's place is no button then
+        static int restores = 0;
+        screen::Actions ra;
+        ra.backupRestore = []() -> const char* { restores++; return nullptr; };
+        screen::press(ui, 80, 138, none.data(), 0, b, ra);  // Restore, on the new display's list
+        if (ui.confirm != 1 || restores) { printf("FAIL: Restore did not ask first\n"); return 1; }
+        scr::lang = scr::LANG_SV; page(s, ui, none, b, "test/out/25j-restore-ask-sv.ppm"); scr::lang = scr::LANG_EN;
+        page(s, ui, none, b, "test/out/25k-restore-ask.ppm");
+        screen::press(ui, 80, 138, none.data(), 0, b, ra);  // the same spot again: nothing
+        if (ui.confirm != 1 || restores) { printf("FAIL: a second tap on the same spot restored\n"); return 1; }
+        page(s, ui, none, b, "/tmp/ask.ppm");
+        screen::press(ui, 130, 200, none.data(), 0, b, ra);  // Cancel
+        if (ui.confirm || restores) { printf("FAIL: Cancel did not close the question\n"); return 1; }
+        page(s, ui, none, b, "/tmp/ask.ppm");
+        screen::press(ui, 80, 138, none.data(), 0, b, ra);
+        page(s, ui, none, b, "/tmp/ask.ppm");
+        screen::press(ui, 330, 200, none.data(), 0, b, ra);  // Yes
+        if (ui.confirm || restores != 1) { printf("FAIL: Yes did not restore\n"); return 1; }
+        ui.msg[0] = 0;
+      }
       ui.view = screen::V_SETTINGS; scr::lang = scr::LANG_SV; page(s, ui, v, b, "test/out/25h-settings-sv.ppm");
       scr::lang = scr::LANG_FI; page(s, ui, v, b, "test/out/25i-settings-fi.ppm");
       scr::lang = scr::LANG_EN; ui.view = screen::V_LIST; }

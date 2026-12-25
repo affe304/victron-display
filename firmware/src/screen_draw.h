@@ -117,7 +117,7 @@ struct Ui {
   char msg[96] = "";
   scr::Level msgLevel = scr::L_OK;
   bool armed = false;   // Delete pressed once
-  uint8_t confirm = 0;  // the backup page: 1 Restore pressed once, 2 Save over another display's backup
+  uint8_t confirm = 0;  // a question in a box over the page: 1 restore, 2 save over another display's backup, 3 factory reset
   // settings changed on the screen; screen.cpp applies them and main saves them
   uint8_t bright = 70;  // %
   bool flip = false;

@@ -114,7 +114,7 @@ enum Act : uint8_t {
   A_TAB, A_SAY, A_SETTINGS, A_WIFI, A_N2K, A_LANG, A_DIM, A_BRIGHT, A_FLIP, A_THEME, A_VOICE, A_VOL_DN, A_VOL_UP,
   A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_ALARM_DN, A_ALARM_UP, A_HIST_Q, A_HIST_RANGE, A_SOLAR_GRAPH, A_DEMO, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
   A_KBDEL, A_KBSHIFT, A_KBSYM, A_KBOK, A_UPD_CHECK, A_UPD_INSTALL, A_BACK, A_ADD, A_DEV, A_NEAR, A_KEYCH, A_KEYDEL, A_KEYOK, A_DELETE, A_UP, A_DOWN,
-  A_BACKUP_OPEN, A_BK_SAVE, A_BK_RESTORE, A_GROUP, A_CHARGES, A_START_DN, A_START_UP, A_THEME_OPEN, A_FACTORY
+  A_BACKUP_OPEN, A_BK_SAVE, A_BK_RESTORE, A_GROUP, A_CHARGES, A_START_DN, A_START_UP, A_THEME_OPEN, A_FACTORY, A_ASK_YES, A_ASK_NO
 };
 struct Btn { int16_t x, y, w, h; Act act; int16_t arg; bool round; };  // round: a card of its own, as wide
 Btn btns[56];
@@ -1589,10 +1589,10 @@ void menuKey(lgfx::LovyanGFX& g, const Ui& ui) {
 void menuBackup(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   char t[128], ago[24];
   // erase everything: at the right of the header, pressed twice, in red
-  const char* fr = tr(ui.confirm == 3 ? "Tap again to erase" : "Factory reset");
+  const char* fr = tr("Factory reset");
   int fw = width(g, &fSM, fr) + 28;
   if (fw < 96) fw = 96;
-  button(g, W - 10 - fw, 10, fw, 32, fr, A_FACTORY, 0, ui.confirm == 3 ? B_ALERT : B_DANGER);
+  button(g, W - 10 - fw, 10, fw, 32, fr, A_FACTORY, 0, B_DANGER);
   header(g, tr("Backup"), W - 10 - fw - 8);
   const int x0 = 24;
   card(g, 10, 50, W - 20, 128, CARD);
@@ -1633,25 +1633,18 @@ void menuBackup(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
     const bool restoreFirst = in.sd == 2 && (in.sdForeign || !in.realDevices);
     auto restore = [&] {
       if (in.sd == 2)
-        btn(tr(ui.confirm == 1 ? "Tap again to restore" : "Restore"), A_BK_RESTORE,
-            ui.confirm == 1 ? B_ALERT : restoreFirst ? B_MAIN : B_SOFT);
+        btn(tr("Restore"), A_BK_RESTORE, restoreFirst ? B_MAIN : B_SOFT);
     };
     if (restoreFirst) restore();
-    btn(tr(ui.confirm == 2 ? "Tap again to replace it" : "Save now"), A_BK_SAVE, ui.confirm == 2 ? B_ALERT : B_SOFT,
+    btn(tr("Save now"), A_BK_SAVE, B_SOFT,
         in.realDevices > 0 && !demoNow);
     if (!restoreFirst) restore();
   }
-  // what it is for; or, once Factory reset is pressed, what that does
-  card(g, 10, 186, W - 20, 70, ui.confirm == 3 ? BAD : CARD);
-  if (ui.confirm == 3) {
-    wrap(g, &fT, x0, 206, tr("Erases the devices, their keys, all settings, WiFi and the history, and restarts as new."),
-         BAD, W - 2 * x0, 16);
-    wrap(g, &fT, x0, 240, tr("The backup on the SD card stays, so it can be restored."), INK, W - 2 * x0, 16);
-  } else {
-    wrap(g, &fT, x0, 206, tr("The devices with their keys and all settings, WiFi too. Saved by itself when something changes."),
-         DIM, W - 2 * x0, 16);
-    wrap(g, &fT, x0, 240, tr("New display: move the card to it and tap Restore."), INK, W - 2 * x0, 16);
-  }
+  // what it is for
+  card(g, 10, 186, W - 20, 70, CARD);
+  wrap(g, &fT, x0, 206, tr("The devices with their keys and all settings, WiFi too. Saved by itself when something changes."),
+       DIM, W - 2 * x0, 16);
+  wrap(g, &fT, x0, 240, tr("New display: move the card to it and tap Restore."), INK, W - 2 * x0, 16);
   if (*ui.msg) toast(g, ui.msg, 110, 56);
 }
 
@@ -1761,6 +1754,8 @@ void loadFonts() {
   wX.set(FONT_X, FONT_X_LEN), fX.loadFont(&wX);
 }
 
+void askBox(lgfx::LovyanGFX& g, const Ui& ui, const Info& in);  // below
+
 const char* themeName(uint8_t t) {
   static const char* const N[T_COUNT] = {"Day", "Night", "Red night", "Ocean", "Sand", "Sunlight"};
   return tr(N[t < T_COUNT ? t : 0]);
@@ -1792,6 +1787,47 @@ void draw(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in, 
     g.fillSmoothRoundRect(W / 2 - w / 2, CH - 6, w, 16, 8, WARN);
     text(g, &fTB, W / 2, CH + 2, dm, onFill(), textdatum_t::middle_center);
   }
+  if (ui.confirm && ui.page == P_MENU && (ui.view == V_BACKUP || ui.view == V_LIST)) askBox(g, ui, in);
+  else ui.confirm = 0;
+}
+
+// Restore, replacing another display's backup and the factory reset are asked once more in a box over
+// the page, with Cancel and a red Yes: two taps in different places, so a slip of the finger (or a tap
+// twice on the same spot) does nothing. While it is up nothing else on the page can be pressed.
+void askBox(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
+  nb = 0;  // the page's buttons go
+  g.fillRectAlpha(0, 0, W, H, 170, BG);
+  const int x = 30, y = 28, w = W - 60, h = 212, xi = x + 22, wi = w - 44;
+  card(g, x, y, w, h, ui.confirm == 2 ? WARN : BAD);
+  char t[128], ago[24];
+  const char *title, *yes;
+  int ty = y + 66;
+  if (ui.confirm == 1) {
+    title = tr("Restore the backup?"), yes = tr("Yes, restore");
+    ago[0] = 0;
+    if (in.unixNow && in.sdSaved && in.unixNow >= in.sdSaved) agoText(ago, sizeof(ago), in.unixNow - in.sdSaved);
+    if (*ago) snprintf(t, sizeof(t), tr("%d devices and the settings · saved %s"), in.sdDevices, ago);
+    else snprintf(t, sizeof(t), tr("%d devices and the settings"), in.sdDevices);
+    int ey = ty + 24;
+    if (width(g, &fSM, t) > wi) ey += 19;  // two lines (Swedish, Finnish)
+    wrap(g, &fSM, xi, ty, t, INK, wi, 19);
+    wrap(g, &fT, xi, ey, tr("They replace the devices and settings the display has now, WiFi too. The display restarts."),
+         DIM, wi, 16);
+  } else if (ui.confirm == 2) {
+    title = tr("Replace the backup on the card?"), yes = tr("Yes, replace");
+    wrap(g, &fT, xi, ty, tr("It is another display's backup. Saving replaces it with this display's devices and settings."),
+         DIM, wi, 16);
+  } else {
+    title = tr("Erase everything?"), yes = tr("Yes, erase");
+    wrap(g, &fT, xi, ty, tr("Erases the devices, their keys, all settings, WiFi and the history, and restarts as new."),
+         DIM, wi, 16);
+    wrap(g, &fT, xi, ty + 40, tr("The backup on the SD card stays, so it can be restored."), INK, wi, 16);
+  }
+  text(g, &fH2, xi, y + 36, title, ui.confirm == 2 ? INK : BAD, textdatum_t::baseline_left, wi);
+  // Cancel at the left, Yes at the right: neither where the first tap was
+  const int bw = (wi - 12) / 2, by = y + h - 58;
+  button(g, xi, by, bw, 40, tr("Cancel"), A_ASK_NO, 0, B_SOFT);
+  button(g, xi + bw + 12, by, bw, 40, yes, A_ASK_YES, 0, B_ALERT);
 }
 
 bool pulsing() { return flowMoving; }
@@ -1941,6 +1977,12 @@ void pressedLook(uint16_t* buf, int w, int h, int rx, int ry, int rw, int rh) {
     }
 }
 
+void doSave(Ui& ui, const Actions& a) {
+  const char* err = a.backupSave ? a.backupSave() : "";
+  snprintf(ui.msg, sizeof(ui.msg), "%s", err ? tr(err) : tr("Saved on the SD card"));
+  ui.msgLevel = err ? scr::L_BAD : scr::L_OK;
+}
+
 bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const Actions& a) {
   const Btn* b = nullptr;
   for (int i = nb - 1; i >= 0; i--)  // the last drawn lies on top
@@ -2047,28 +2089,37 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
       ui.confirm = 0;
       if (a.backupLook) a.backupLook();
       break;
-    case A_BK_SAVE: {
-      if (in.sd == 2 && in.sdForeign && ui.confirm != 2) {  // another display's backup: only on a second tap
+    case A_BK_SAVE:
+      if (in.sd == 2 && in.sdForeign) {  // another display's backup: asked first
         ui.confirm = 2;
         return true;
       }
-      ui.confirm = 0;
-      const char* err = a.backupSave ? a.backupSave() : "";
-      snprintf(ui.msg, sizeof(ui.msg), "%s", err ? tr(err) : tr("Saved on the SD card"));
-      ui.msgLevel = err ? scr::L_BAD : scr::L_OK;
+      doSave(ui, a);
       keepMsg = true;
       break;
-    }
-    case A_BK_RESTORE: {
-      if (ui.view == V_BACKUP && ui.confirm != 1) {  // on the backup page: pressed twice
-        ui.confirm = 1;
-        return true;
-      }
+    case A_BK_RESTORE:  // asked first, also on a new display's device list
+      ui.confirm = 1;
+      return true;
+    case A_ASK_NO:
       ui.confirm = 0;
-      const char* err = a.backupRestore ? a.backupRestore() : "";
-      snprintf(ui.msg, sizeof(ui.msg), "%s", err ? tr(err) : tr("Restoring … restarting"));
-      ui.msgLevel = err ? scr::L_BAD : scr::L_INFO;
+      break;
+    case A_ASK_YES: {
+      const uint8_t c = ui.confirm;
+      ui.confirm = 0;
       keepMsg = true;
+      if (c == 2) {
+        doSave(ui, a);
+      } else if (c == 1) {
+        const char* err = a.backupRestore ? a.backupRestore() : "";
+        snprintf(ui.msg, sizeof(ui.msg), "%s", err ? tr(err) : tr("Restoring … restarting"));
+        ui.msgLevel = err ? scr::L_BAD : scr::L_INFO;
+      } else if (c == 3) {
+        if (a.factoryReset) a.factoryReset();
+        snprintf(ui.msg, sizeof(ui.msg), "%s", tr("Erasing … restarting"));
+        ui.msgLevel = scr::L_INFO;
+      } else {
+        keepMsg = false;
+      }
       break;
     }
     case A_DEMO:  // on: straight to the overview to see it
@@ -2092,17 +2143,9 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
     case A_THEME:
       if (b->arg >= 0 && b->arg < T_COUNT) ui.theme = (uint8_t)b->arg, ui.settingsChanged = true;
       break;
-    case A_FACTORY:  // pressed twice: everything goes, the display starts as new
-      if (ui.confirm != 3) {
-        ui.confirm = 3;
-        return true;
-      }
-      ui.confirm = 0;
-      if (a.factoryReset) a.factoryReset();
-      snprintf(ui.msg, sizeof(ui.msg), "%s", tr("Erasing … restarting"));
-      ui.msgLevel = scr::L_INFO;
-      keepMsg = true;
-      break;
+    case A_FACTORY:  // asked first: everything goes, the display starts as new
+      ui.confirm = 3;
+      return true;
     case A_VOICE: ui.voice = !ui.voice; ui.settingsChanged = true; break;
     case A_VOL_DN: ui.volume = stepTo(ui.volume, -1, VOL, 7); ui.settingsChanged = true; break;
     case A_VOL_UP: ui.volume = stepTo(ui.volume, 1, VOL, 7); ui.settingsChanged = true; break;
@@ -2200,7 +2243,7 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
     case A_DOWN: ui.scroll += 3; break;
   }
   if (b->act != A_DELETE) ui.armed = false;
-  if (b->act != A_BK_SAVE && b->act != A_BK_RESTORE && b->act != A_FACTORY) ui.confirm = 0;
+  ui.confirm = 0;  // the box only stays up until something is pressed
   if (!keepMsg && b->act != A_KEYCH && b->act != A_KEYDEL) ui.msg[0] = 0;
   (void)d;
   return true;
