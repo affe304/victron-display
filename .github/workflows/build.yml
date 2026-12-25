@@ -49,7 +49,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.v.outputs.ver }}
-          name: Victron Display ${{ steps.v.outputs.ver }}
+          name: Spruce Hill Victron Bridge ${{ steps.v.outputs.ver }}
           make_latest: true
           body: |
             Update from the display's web page: Settings, Update the display, Install.

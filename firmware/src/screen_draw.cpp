@@ -36,7 +36,49 @@ constexpr Theme NIGHT{
     0x5DBE86U, 0xE6A040U, 0xEE7B6FU, 0x7A3A33U,
     0xE3AE3FU, 0x3E3319U, 0x253039U, 0x1D3046U, 0x1B3326U,
     0xE4E9ECU};
+// Red night: everything in reds on black, nothing white or blue, so the eyes keep used to the dark
+// (like the boat's instruments at night). Ok, warning and fault differ by brightness.
+constexpr Theme RED{
+    0x000000U, 0x120302U, 0x3A0B08U, 0xB8261CU, 0x000000U,
+    0xE2503FU, 0xA8382CU, 0x8C2E25U, 0x8C2E25U, 0x4A1510U,
+    0x3A0A07U, 0xD04A3AU, 0x7A1C14U,
+    0xFF7258U, 0xC23A2AU,
+    0xD24634U, 0xFF8048U, 0xFF3C2AU, 0x6A1A12U,
+    0xE0602AU, 0x2A0C05U, 0x200605U, 0x2A0805U, 0x220704U,
+    0xFF9078U};
+// Ocean: deep blue with a sea-green accent
+constexpr Theme OCEAN{
+    0x0A1A2CU, 0x10263DU, 0x26496CU, 0x2BB3C9U, 0x06202AU,
+    0xE6F1F7U, 0x96B0C4U, 0x8099ADU, 0x8099ADU, 0x42596FU,
+    0x154C69U, 0xAAD6E8U, 0x3283A4U,
+    0x8EE3B5U, 0xF3C27AU,
+    0x4FCB8EU, 0xF0A443U, 0xF07A6CU, 0x7A3A36U,
+    0xF2C14EU, 0x3A3420U, 0x1A3450U, 0x123E52U, 0x123A30U,
+    0xE6F1F7U};
+// Sand: warm and light, with a green-blue accent
+constexpr Theme SAND{
+    0xEDE5D8U, 0xFFFCF6U, 0xCDBEA6U, 0x2E7D74U, 0xFFFFFFU,
+    0x2A241CU, 0x5C5244U, 0x7A6F5FU, 0x776C5DU, 0xB8AD9BU,
+    0xB3D9D2U, 0x2C4D48U, 0x5DA59BU,
+    0x174A2AU, 0x5A2E00U,
+    0x2F8A4FU, 0xC27A12U, 0xA8321FU, 0xDDA79CU,
+    0xC98A10U, 0xF5E3B8U, 0xE6DDCEU, 0xD6EAE6U, 0xDDEEDDU,
+    0xFFFFFFU};
+// Sunlight: black on white, strong colours, for reading in bright sun
+constexpr Theme SUN_TH{
+    0xFFFFFFU, 0xFFFFFFU, 0x1A1A1AU, 0x0050C8U, 0xFFFFFFU,
+    0x000000U, 0x1E1E1EU, 0x2E2E2EU, 0x3A3A3AU, 0x8A8A8AU,
+    0x9CC2F0U, 0x08203FU, 0x2A64B8U,
+    0x004A1AU, 0x5A2A00U,
+    0x007A33U, 0xB06400U, 0xC0160AU, 0xE0928AU,
+    0xB07800U, 0xF8E2A8U, 0xD0D0D0U, 0xD6E4FAU, 0xD3EDD9U,
+    0xFFFFFFU};
+const Theme* const THEMES[T_COUNT] = {&DAY, &NIGHT, &RED, &OCEAN, &SAND, &SUN_TH};
+const Theme* themeOf(uint8_t t) { return THEMES[t < T_COUNT ? t : 0]; }
 const Theme* th = &DAY;
+// White on a filled red or orange (alerts, DEMO) and the toggle's knob: in red night no white at all
+uint32_t onFill() { return th == &RED ? 0x000000U : 0xFFFFFFU; }
+uint32_t knob() { return th == &RED ? th->ink : 0xFFFFFFU; }
 #define BG (th->bg)
 #define CARD (th->card)
 #define EDGE (th->edge)
@@ -72,7 +114,7 @@ enum Act : uint8_t {
   A_TAB, A_SAY, A_SETTINGS, A_WIFI, A_N2K, A_LANG, A_DIM, A_BRIGHT, A_FLIP, A_THEME, A_VOICE, A_VOL_DN, A_VOL_UP,
   A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_ALARM_DN, A_ALARM_UP, A_HIST_Q, A_HIST_RANGE, A_SOLAR_GRAPH, A_DEMO, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
   A_KBDEL, A_KBSHIFT, A_KBSYM, A_KBOK, A_UPD_CHECK, A_UPD_INSTALL, A_BACK, A_ADD, A_DEV, A_NEAR, A_KEYCH, A_KEYDEL, A_KEYOK, A_DELETE, A_UP, A_DOWN,
-  A_BACKUP_OPEN, A_BK_SAVE, A_BK_RESTORE, A_GROUP, A_CHARGES, A_START_DN, A_START_UP
+  A_BACKUP_OPEN, A_BK_SAVE, A_BK_RESTORE, A_GROUP, A_CHARGES, A_START_DN, A_START_UP, A_THEME_OPEN, A_FACTORY
 };
 struct Btn { int16_t x, y, w, h; Act act; int16_t arg; bool round; };  // round: a card of its own, as wide
 Btn btns[56];
@@ -217,7 +259,7 @@ void button(lgfx::LovyanGFX& g, int x, int y, int w, int h, const char* lbl, Act
   switch (st) {
     case B_MAIN: edge = fill = ACC, col = ACC_INK; break;
     case B_DANGER: edge = BAD_EDGE, col = BAD; break;
-    case B_ALERT: edge = fill = BAD, col = 0xFFFFFFU; break;
+    case B_ALERT: edge = fill = BAD, col = onFill(); break;
     case B_ACC: edge = ACC, col = ACC; break;
     default: break;
   }
@@ -245,7 +287,7 @@ void stepper(lgfx::LovyanGFX& g, int x, int y, const char* value, Act dn, Act up
 // A switch, on to the right
 void toggle(lgfx::LovyanGFX& g, int x, int y, bool on, uint32_t col) {
   g.fillSmoothRoundRect(x, y, 46, 26, 13, on ? col : EDGE);
-  g.fillSmoothCircle(on ? x + 33 : x + 13, y + 13, 10, 0xFFFFFFU);
+  g.fillSmoothCircle(on ? x + 33 : x + 13, y + 13, 10, knob());
 }
 
 // Choices side by side in one card, the chosen one filled. w: each one's width.
@@ -683,7 +725,7 @@ void home(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info
       scr::fmt(u, sizeof(u), true, ui.startTenths / 10.0, 1, "V");
       snprintf(t, sizeof(t), tr("Starter battery under %s · tap to silence"), u);
     }
-    text(g, &fSM, W / 2, CH - 24, t, 0xFFFFFFU, textdatum_t::middle_center, W - 44);
+    text(g, &fSM, W / 2, CH - 24, t, onFill(), textdatum_t::middle_center, W - 44);
     reg(10, CH - 44, W - 20, 38, A_SAY);
   }
 }
@@ -745,7 +787,9 @@ bool graph(lgfx::LovyanGFX& g, uint8_t q, uint8_t range, int x0, int x1, int y0,
   }
   // grid and scale
   if (!bare)
-    for (float gv = lo; gv <= hi + step / 2; gv += step) {
+    for (int k = 0; k <= 12 && step > 0; k++) {  // (a count, so odd figures can never keep it going)
+      float gv = lo + k * step;
+      if (gv > hi + step / 2) break;
       int y = Y(gv);
       g.drawFastHLine(x0, y, cols, fabsf(gv) < step / 100 && lo < 0 ? EDGE : GRID);
       scr::fmt(u, sizeof(u), true, gv, step < 1 ? 1 : 0, "");
@@ -964,8 +1008,12 @@ void header(lgfx::LovyanGFX& g, const char* title, int right = W - 10, bool back
   text(g, &fH2, x, 27, title, INK, textdatum_t::middle_left, right - x - 10);
 }
 
-// Up and down at x, when the list does not fit; gives where they begin
-int listArrows(lgfx::LovyanGFX& g, const Ui& ui, int total, int rows, int right) {
+// Up and down at x, when the list does not fit; gives where they begin. A list that got shorter
+// while it was scrolled (a device deleted on the web page, a new search with fewer found) is
+// scrolled back, so it never shows an empty page.
+int listArrows(lgfx::LovyanGFX& g, Ui& ui, int total, int rows, int right) {
+  if (ui.scroll > total - rows) ui.scroll = total - rows;
+  if (ui.scroll < 0) ui.scroll = 0;
   if (total <= rows) return right;
   iconButton(g, right - 32, 10, 32, 32, ICON_DOWN12, A_DOWN, ui.scroll + rows < total);
   iconButton(g, right - 72, 10, 32, 32, ICON_UP12, A_UP, ui.scroll > 0);
@@ -981,7 +1029,7 @@ void toast(lgfx::LovyanGFX& g, const char* msg, int y, int h) {
 }
 
 // Every device with its state and values, like the Cerbo's device list
-void menuList(lgfx::LovyanGFX& g, const Ui& ui, const scr::Dev* d, int n, const Info& in) {
+void menuList(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in) {
   const int top = 52, rowH = 38, step = 44, rows = (CH - top + step - rowH) / step;
   if (ui.group) {  // from a card on the overview: only its devices, and back to the overview
     int idx[24], k = 0;
@@ -1143,6 +1191,8 @@ int cells(const scr::Dev& x, const scr::Summary& s, Cell* out) {
       add("AC power", "/Ac/Out/L1/S", 0, "VA");
       add("AC input", "/Ac/In/L1/I", 1, "A");
       add("Starter battery", "/Dc/1/Voltage", 2, "V");
+      add("Lowest cell", "/System/MinCellVoltage", 2, "V");  // Smart Lithium
+      add("Highest cell", "/System/MaxCellVoltage", 2, "V");
       break;
   }
   return k;
@@ -1162,8 +1212,10 @@ void chargesRow(lgfx::LovyanGFX& g, const scr::Dev& x, int y) {
 }
 
 void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in) {
-  if (ui.sel < 0 || ui.sel >= n) {
+  if (ui.sel < 0 || ui.sel >= n) {  // it went (deleted, the demo ended): the list in its place
     ui.view = V_LIST;
+    ui.armed = false;
+    menuList(g, ui, d, n, in);
     return;
   }
   const scr::Dev& x = d[ui.sel];
@@ -1296,14 +1348,19 @@ void menuSettings(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   // three rows alike: a name, − value +, and something on the right
   const int sx = 168, sv = 88, cx = 356, cw = xr - cx + 4;
   auto name = [&](const char* s) { text(g, &fS, x0, y + rh / 2 + 1, s, INK, textdatum_t::middle_left, sx - x0 - 8); };
-  // light: brightness, and day or night colours
+  // light: brightness, and the colours (a page of its own, to choose among them)
   name(tr("Light"));
   snprintf(t, sizeof(t), "%u %%", ui.bright);
   stepper(g, sx, y + 5, t, A_DIM, A_BRIGHT, sv);
   {
-    const char* dn[2] = {tr("Day"), tr("Night")};
-    int sw[2] = {(cw - 6) / 2, (cw - 6) - (cw - 6) / 2};
-    segmented(g, cx, y + 5, 32, dn, sw, 2, ui.night ? 1 : 0, A_THEME, &fT);
+    card(g, cx, y + 5, cw, 32, EDGE);
+    const Theme& tt = *themeOf(ui.theme);  // a dot in the theme's own page and blue
+    g.fillSmoothCircle(cx + 15, y + 21, 7, tt.edge);
+    g.fillSmoothCircle(cx + 15, y + 21, 6, tt.bg);
+    g.fillSmoothCircle(cx + 15, y + 21, 3, tt.acc);
+    text(g, &fT, cx + 27, y + 22, themeName(ui.theme), INK, textdatum_t::middle_left, cw - 27 - 16);
+    text(g, &fS, cx + cw - 9, y + 21, "›", FAINT, textdatum_t::middle_right);
+    reg(cx, y + 5, cw, 32, A_THEME_OPEN, 0, true);
   }
   y += rh;
   // the screen goes dark when nobody touches it; and turning the picture
@@ -1391,7 +1448,7 @@ void bars(lgfx::LovyanGFX& g, int x, int y, int rssi) {
 }
 
 // The networks a search found, strongest first
-void menuNets(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
+void menuNets(lgfx::LovyanGFX& g, Ui& ui, const Info& in) {
   const int top = 52, rowH = 38, step = 44, rows = (CH - top + step - rowH) / step;
   const char* sl = tr(in.scanning ? "Searching …" : "Search");
   int sb = width(g, &fSM, sl) + 28;
@@ -1458,7 +1515,7 @@ void menuPass(lgfx::LovyanGFX& g, const Ui& ui) {
   button(g, x0 + wide + gap + sp + gap, y, wide, kh, "OK", A_KBOK, 0, B_MAIN, &fSM, ok);
 }
 
-void menuNear(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
+void menuNear(lgfx::LovyanGFX& g, Ui& ui, const Info& in) {
   const int top = 52, rowH = 44, step = 50, rows = (CH - top + step - rowH) / step;
   int right = listArrows(g, ui, in.nearN, rows, W - 10);
   header(g, tr("Add device"), right);
@@ -1531,7 +1588,12 @@ void menuKey(lgfx::LovyanGFX& g, const Ui& ui) {
 // The backup: what the SD card holds, saving and restoring, and how a display is changed
 void menuBackup(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   char t[128], ago[24];
-  header(g, tr("Backup"));
+  // erase everything: at the right of the header, pressed twice, in red
+  const char* fr = tr(ui.confirm == 3 ? "Tap again to erase" : "Factory reset");
+  int fw = width(g, &fSM, fr) + 28;
+  if (fw < 96) fw = 96;
+  button(g, W - 10 - fw, 10, fw, 32, fr, A_FACTORY, 0, ui.confirm == 3 ? B_ALERT : B_DANGER);
+  header(g, tr("Backup"), W - 10 - fw - 8);
   const int x0 = 24;
   card(g, 10, 50, W - 20, 128, CARD);
   text(g, &fSM, x0, 74, tr("SD card"), INK, textdatum_t::baseline_left);
@@ -1579,12 +1641,53 @@ void menuBackup(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
         in.realDevices > 0 && !demoNow);
     if (!restoreFirst) restore();
   }
-  // what it is for
-  card(g, 10, 186, W - 20, 70, CARD);
-  wrap(g, &fT, x0, 206, tr("The devices with their keys and all settings, WiFi too. Saved by itself when something changes."),
-       DIM, W - 2 * x0, 16);
-  wrap(g, &fT, x0, 240, tr("New display: move the card to it and tap Restore."), INK, W - 2 * x0, 16);
+  // what it is for; or, once Factory reset is pressed, what that does
+  card(g, 10, 186, W - 20, 70, ui.confirm == 3 ? BAD : CARD);
+  if (ui.confirm == 3) {
+    wrap(g, &fT, x0, 206, tr("Erases the devices, their keys, all settings, WiFi and the history, and restarts as new."),
+         BAD, W - 2 * x0, 16);
+    wrap(g, &fT, x0, 240, tr("The backup on the SD card stays, so it can be restored."), INK, W - 2 * x0, 16);
+  } else {
+    wrap(g, &fT, x0, 206, tr("The devices with their keys and all settings, WiFi too. Saved by itself when something changes."),
+         DIM, W - 2 * x0, 16);
+    wrap(g, &fT, x0, 240, tr("New display: move the card to it and tap Restore."), INK, W - 2 * x0, 16);
+  }
   if (*ui.msg) toast(g, ui.msg, 110, 56);
+}
+
+// The colours: every theme as a small picture of the overview in its own colours; a tap chooses it
+void menuTheme(lgfx::LovyanGFX& g, const Ui& ui) {
+  header(g, tr("Colours"));
+  const int gap = 8, tw = (W - 20 - 2 * gap) / 3, thh = (CH - 52 - 8 - gap) / 2;
+  const Theme* page = th;
+  for (int i = 0; i < T_COUNT; i++) {
+    const int x = 10 + (i % 3) * (tw + gap), y = 52 + (i / 3) * (thh + gap);
+    const bool sel = ui.theme == i;
+    const Theme& t = *themeOf((uint8_t)i);
+    // the frame: the page's blue around the chosen one
+    g.fillSmoothRoundRect(x, y, tw, thh, 8, sel ? page->acc : page->edge);
+    g.fillSmoothRoundRect(x + (sel ? 3 : 1), y + (sel ? 3 : 1), tw - (sel ? 6 : 2), thh - (sel ? 6 : 2), sel ? 6 : 7, t.bg);
+    // a source, the battery filled two thirds, the loads, and the line between them
+    const int px = x + 12, py = y + 12, ph = thh - 44;
+    auto box = [&](int bx, int by, int bw, int bh, uint32_t edge) {
+      g.fillSmoothRoundRect(bx, by, bw, bh, 4, edge);
+      g.fillSmoothRoundRect(bx + 1, by + 1, bw - 2, bh - 2, 3, t.card);
+    };
+    const int bW = 34, bX = x + tw / 2 - bW / 2, sW = (bX - px) - 10, lX = bX + bW + 10, lW = x + tw - 12 - lX;
+    box(px, py + ph / 2 - 14, sW, 28, t.acc);
+    box(bX, py, bW, ph, t.edge);
+    const int fh = (ph - 4) * 2 / 3;
+    g.fillSmoothRoundRect(bX + 2, py + ph - 2 - fh, bW - 4, fh, 2, t.fill);
+    box(lX, py + ph / 2 - 11, lW, 22, t.edge);
+    g.fillRect(px + sW, py + ph / 2 - 1, bX - px - sW, 3, t.acc);
+    g.fillSmoothCircle(px + sW + (bX - px - sW) / 2, py + ph / 2, 3, t.spark);
+    g.fillRect(bX + bW, py + ph / 2 - 1, lX - bX - bW, 3, t.edge);
+    g.fillRect(px + 6, py + ph / 2 - 6, sW - 12, 3, t.ink);  // a figure, in the ink
+    g.fillRect(px + 6, py + ph / 2 + 3, (sW - 12) * 2 / 3, 2, t.dim);
+    g.fillRect(bX + 7, py + 8, bW - 14, 4, t.ink);
+    text(g, &fSM, x + tw / 2, y + thh - 16, themeName((uint8_t)i), t.ink, textdatum_t::middle_center, tw - 12);
+    reg(x, y, tw, thh, A_THEME, i, true);
+  }
 }
 
 void menu(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in) {
@@ -1597,6 +1700,7 @@ void menu(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in) 
     case V_NETS: menuNets(g, ui, in); break;
     case V_PASS: menuPass(g, ui); break;
     case V_BACKUP: menuBackup(g, ui, in); break;
+    case V_THEME: menuTheme(g, ui); break;
     default: menuList(g, ui, d, n, in); break;
   }
 }
@@ -1657,10 +1761,16 @@ void loadFonts() {
   wX.set(FONT_X, FONT_X_LEN), fX.loadFont(&wX);
 }
 
+const char* themeName(uint8_t t) {
+  static const char* const N[T_COUNT] = {"Day", "Night", "Red night", "Ocean", "Sand", "Sunlight"};
+  return tr(N[t < T_COUNT ? t : 0]);
+}
+bool themeDark(uint8_t t) { return t == T_NIGHT || t == T_RED || t == T_OCEAN; }
+
 void draw(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in, uint32_t ms) {
   nb = 0;
   flowMoving = false;
-  th = ui.night ? &NIGHT : &DAY;
+  th = themeOf(ui.theme);
   g.setTextSize(1);
   g.fillScreen(BG);
   // the solar page and graph are there only while a solar charger is added
@@ -1680,7 +1790,7 @@ void draw(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in, 
     const char* dm = "DEMO";
     int w = width(g, &fTB, dm) + 16;
     g.fillSmoothRoundRect(W / 2 - w / 2, CH - 6, w, 16, 8, WARN);
-    text(g, &fTB, W / 2, CH + 2, dm, 0xFFFFFFU, textdatum_t::middle_center);
+    text(g, &fTB, W / 2, CH + 2, dm, onFill(), textdatum_t::middle_center);
   }
 }
 
@@ -1688,14 +1798,15 @@ bool pulsing() { return flowMoving; }
 
 int drawPulse(lgfx::LovyanGFX& g, uint32_t ms, int rects[2][4]) { return flowLayer(g, ms, rects); }
 
-void splash(lgfx::LovyanGFX& g, const char* line, bool night, float progress) {
-  th = night ? &NIGHT : &DAY;
+void splash(lgfx::LovyanGFX& g, const char* line, uint8_t theme, float progress) {
+  th = themeOf(theme);
   g.setTextSize(1);
   g.fillScreen(BG);
   const int top = 94, x = 70;
   icon(g, ICON_LOGO52, x, top, ACC);
-  text(g, &fX, x + 66, top + 29, "Victron Display", INK, textdatum_t::baseline_left);
-  text(g, &fT, x + 66, top + 48, tr("Service battery · engine charging · solar"), DIM, textdatum_t::baseline_left,
+  text(g, &fX, x + 66, top + 25, "Spruce Hill", INK, textdatum_t::baseline_left);
+  text(g, &fH2, x + 66, top + 47, "Victron Bridge", ACC, textdatum_t::baseline_left, W - x - 66 - 10);
+  text(g, &fT, x + 66, top + 68, tr("Service battery · engine charging · solar"), DIM, textdatum_t::baseline_left,
        W - x - 66 - 10);
   // a bar the whole width, filled as far as it has come
   const int by = top + 94;
@@ -1745,15 +1856,15 @@ void updBar(lgfx::LovyanGFX& g, float p, uint32_t ms) {
       int x = gx + dx;
       if (x < UPD_BX + UPD_BH / 2 || x >= UPD_BX + w - UPD_BH / 2) continue;
       float k = 0.4f * (1 - fabsf(dx) / 14.0f);
-      g.drawFastVLine(x, UPD_BY + 1, UPD_BH - 2, mix(ACC, 0xFFFFFFU, k));
+      g.drawFastVLine(x, UPD_BY + 1, UPD_BH - 2, mix(ACC, knob(), k));
     }
   }
 }
 }  // namespace
 
-void updateScreen(lgfx::LovyanGFX& g, bool night, const char* title, const char* line, const char* note,
+void updateScreen(lgfx::LovyanGFX& g, uint8_t theme, const char* title, const char* line, const char* note,
                   float progress, uint32_t ms) {
-  th = night ? &NIGHT : &DAY;
+  th = themeOf(theme);
   g.setTextSize(1);
   g.fillScreen(BG);
   updRing(g, ms);
@@ -1977,7 +2088,21 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
     case A_DIM: ui.bright = stepTo(ui.bright, -1, LIGHT, 7); ui.settingsChanged = true; break;
     case A_BRIGHT: ui.bright = stepTo(ui.bright, 1, LIGHT, 7); ui.settingsChanged = true; break;
     case A_FLIP: ui.flip = !ui.flip; ui.settingsChanged = true; break;
-    case A_THEME: ui.night = !ui.night; ui.settingsChanged = true; break;
+    case A_THEME_OPEN: ui.view = V_THEME; break;
+    case A_THEME:
+      if (b->arg >= 0 && b->arg < T_COUNT) ui.theme = (uint8_t)b->arg, ui.settingsChanged = true;
+      break;
+    case A_FACTORY:  // pressed twice: everything goes, the display starts as new
+      if (ui.confirm != 3) {
+        ui.confirm = 3;
+        return true;
+      }
+      ui.confirm = 0;
+      if (a.factoryReset) a.factoryReset();
+      snprintf(ui.msg, sizeof(ui.msg), "%s", tr("Erasing … restarting"));
+      ui.msgLevel = scr::L_INFO;
+      keepMsg = true;
+      break;
     case A_VOICE: ui.voice = !ui.voice; ui.settingsChanged = true; break;
     case A_VOL_DN: ui.volume = stepTo(ui.volume, -1, VOL, 7); ui.settingsChanged = true; break;
     case A_VOL_UP: ui.volume = stepTo(ui.volume, 1, VOL, 7); ui.settingsChanged = true; break;
@@ -2009,7 +2134,7 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
         ui.scroll = 0;
         break;
       }
-      ui.view = ui.view == V_KEY ? V_NEAR : ui.view == V_WIFI || ui.view == V_BACKUP ? V_SETTINGS
+      ui.view = ui.view == V_KEY ? V_NEAR : ui.view == V_WIFI || ui.view == V_BACKUP || ui.view == V_THEME ? V_SETTINGS
               : ui.view == V_NETS ? V_WIFI : ui.view == V_PASS ? V_NETS : V_LIST;
       memset(ui.pass, 0, sizeof(ui.pass));
       ui.scroll = 0;
@@ -2037,10 +2162,14 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
     }
     case A_KEYOK: {
       if (strlen(ui.key) != 32 || !a.addDevice) return false;
+      auto hx = [](char c) {
+        return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+      };
       uint8_t k[16];
       for (int i = 0; i < 16; i++) {
-        auto hx = [](char c) { return c <= '9' ? c - '0' : c - 'a' + 10; };
-        k[i] = (uint8_t)(hx(ui.key[2 * i]) << 4 | hx(ui.key[2 * i + 1]));
+        int hi = hx(ui.key[2 * i]), lo = hx(ui.key[2 * i + 1]);
+        if (hi < 0 || lo < 0) return false;  // the keys on the screen only give 0-9 and a-f
+        k[i] = (uint8_t)(hi << 4 | lo);
       }
       const char* err = a.addDevice(ui.mac, k);
       if (err) {
@@ -2071,7 +2200,7 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
     case A_DOWN: ui.scroll += 3; break;
   }
   if (b->act != A_DELETE) ui.armed = false;
-  if (b->act != A_BK_SAVE && b->act != A_BK_RESTORE) ui.confirm = 0;
+  if (b->act != A_BK_SAVE && b->act != A_BK_RESTORE && b->act != A_FACTORY) ui.confirm = 0;
   if (!keepMsg && b->act != A_KEYCH && b->act != A_KEYDEL) ui.msg[0] = 0;
   (void)d;
   return true;

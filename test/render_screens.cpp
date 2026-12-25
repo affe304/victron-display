@@ -121,7 +121,7 @@ int main() {
   s.setColorDepth(16);
   s.createSprite(screen::W, screen::H);
   screen::Info in;
-  in.fw = "1.0.0"; in.apOn = true; in.apSsid = "Victron-Display"; in.apPass = "victron123"; in.host = "victrondisplay";
+  in.fw = "1.0.0"; in.apOn = true; in.apSsid = "Spruce Hill Victron Bridge"; in.apPass = "victron123"; in.host = "sprucehill";
   in.wifiMode = 1; in.wifiMinutes = 27; in.n2kOn = true; in.n2kHeard = true; in.n2kSent = 18342; in.voiceOk = true;
   static screen::Near near[3];
   near[0].mac = 0xC03B98112233ULL; near[0].rt = 0x0A; near[0].rssi = -58; near[0].readout = true;
@@ -194,7 +194,14 @@ int main() {
       b.sd = 2; b.sdDevices = 8; b.sdSaved = b.unixNow - 240; b.sdSame = true; page(s, ui, v, b, "test/out/25b-backup-saved.ppm");
       b.sdSame = false; b.sdForeign = true; b.sdSaved = b.unixNow - 3 * 86400; ui.confirm = 1;
       page(s, ui, v, b, "test/out/25c-backup-other-display.ppm"); ui.confirm = 0;
-      scr::lang = scr::LANG_SV; ui.night = true; page(s, ui, v, b, "test/out/25d-backup-other-sv-night.ppm"); ui.night = false;
+      scr::lang = scr::LANG_SV; ui.theme = screen::T_NIGHT; page(s, ui, v, b, "test/out/25d-backup-other-sv-night.ppm"); ui.theme = screen::T_DAY;
+      // factory reset, pressed once: it says what goes and what stays
+      ui.confirm = 3; page(s, ui, v, b, "test/out/26b-factory-reset-armed-sv.ppm");
+      scr::lang = scr::LANG_FI; page(s, ui, v, b, "test/out/26c-factory-reset-armed-fi.ppm");
+      scr::lang = scr::LANG_EN; ui.confirm = 0; b.sdSame = true; b.sdForeign = false;
+      page(s, ui, v, b, "test/out/26-backup-with-reset.ppm"); ui.confirm = 3;
+      page(s, ui, v, b, "test/out/26a-factory-reset-armed.ppm"); ui.confirm = 0;
+      scr::lang = scr::LANG_SV;
       std::vector<scr::Dev> none;
       b.realDevices = 0; ui.view = screen::V_LIST;
       page(s, ui, none, b, "test/out/25e-restore-offer-sv.ppm");
@@ -224,7 +231,31 @@ int main() {
   ui.scroll = 4; page(s, ui, v, in, "test/out/10-devices-more-sv.ppm"); ui.scroll = 0;
   ui.view = screen::V_SETTINGS; page(s, ui, v, in, "test/out/11-settings-sv.ppm");
   scr::lang = scr::LANG_EN;
-  ui = screen::Ui(); ui.night = true;
+  {  // the colours: the page to choose, and the overview in every theme
+    static const char* const NM[screen::T_COUNT] = {"day", "night", "red", "ocean", "sand", "sun"};
+    char f[64];
+    for (int t = 0; t < screen::T_COUNT; t++) {
+      ui = screen::Ui(); ui.theme = (uint8_t)t;
+      ui.page = screen::P_HOME; snprintf(f, sizeof f, "test/out/14%c-theme-%s.ppm", 'a' + t, NM[t]); page(s, ui, v, in, f);
+      ui.page = screen::P_MENU; ui.view = screen::V_THEME;
+      snprintf(f, sizeof f, "test/out/15%c-colours-%s.ppm", 'a' + t, NM[t]); page(s, ui, v, in, f);
+    }
+    ui = screen::Ui(); ui.page = screen::P_MENU; ui.view = screen::V_SETTINGS; ui.theme = screen::T_RED;
+    scr::lang = scr::LANG_SV; page(s, ui, v, in, "test/out/16-settings-red-sv.ppm");
+    ui.view = screen::V_THEME; page(s, ui, v, in, "test/out/16b-colours-red-sv.ppm");
+    ui.theme = screen::T_OCEAN; ui.view = screen::V_DEVICE; ui.sel = 0; page(s, ui, v, in, "test/out/16c-device-ocean-sv.ppm");
+    ui.theme = screen::T_SUN; ui.page = screen::P_HIST; page(s, ui, v, in, "test/out/16d-history-sun-sv.ppm");
+    scr::lang = scr::LANG_EN;
+    // a tap on a theme chooses it, Back goes to the settings
+    ui = screen::Ui(); ui.page = screen::P_MENU; ui.view = screen::V_THEME; page(s, ui, v, in, "/tmp/theme-tap.ppm");
+    screen::Actions na;
+    screen::press(ui, 10 + 2 * 156 + 70, 52 + 104 + 40, v.data(), v.size(), in, na);  // the sixth: sunlight
+    if (ui.theme != screen::T_SUN || !ui.settingsChanged) { printf("FAIL: tapping a theme did not choose it\n"); return 1; }
+    page(s, ui, v, in, "/tmp/theme-tap.ppm");
+    screen::press(ui, 30, 26, v.data(), v.size(), in, na);
+    if (ui.view != screen::V_SETTINGS) { printf("FAIL: Back from the colours did not go to the settings\n"); return 1; }
+  }
+  ui = screen::Ui(); ui.theme = screen::T_NIGHT;
   ui.page = screen::P_HOME; page(s, ui, v, in, "test/out/12-overview-night.ppm");
   ui.page = screen::P_MENU; ui.view = screen::V_LIST; ui.scroll = 4; page(s, ui, v, in, "test/out/13-devices-night.ppm");
   // Finnish
@@ -267,7 +298,7 @@ int main() {
       ui.histQ = hist::Q_A; ui.histRange = 0; page(s, ui, vs, h, "test/out/44-history-a-24h-solar.ppm");
       scr::lang = scr::LANG_SV; ui.page = screen::P_SOLAR; page(s, ui, vs, h, "test/out/45-solar-sv.ppm");
       ui.page = screen::P_HIST; ui.histQ = hist::Q_PV; ui.histRange = 2; page(s, ui, vs, h, "test/out/46-history-solar-30d-sv.ppm");
-      scr::lang = scr::LANG_FI; ui.page = screen::P_SOLAR; ui.night = true; page(s, ui, vs, h, "test/out/47-solar-fi-night.ppm");
+      scr::lang = scr::LANG_FI; ui.page = screen::P_SOLAR; ui.theme = screen::T_NIGHT; page(s, ui, vs, h, "test/out/47-solar-fi-night.ppm");
       ui.page = screen::P_HIST; ui.histQ = hist::Q_ENG; ui.histRange = 0; page(s, ui, vs, h, "test/out/48-history-fi-night.ppm");
       // a big figure: 1240 W, and a full battery (100 %)
       std::vector<scr::Dev> vb = v;
@@ -290,7 +321,7 @@ int main() {
       va.push_back(add("Blue Smart IP22 12/30", vble::REC_AC_CHARGER, acc(4, 14.38, 24.6, 2.9, 14.31)));
       ui = screen::Ui(); scr::lang = scr::LANG_EN; ui.page = screen::P_HOME; page(s, ui, va, h, "test/out/53-overview-shore-3.ppm");
       scr::lang = scr::LANG_SV; page(s, ui, va, h, "test/out/53b-overview-shore-3-sv.ppm");
-      ui.night = true; page(s, ui, va, h, "test/out/53c-overview-shore-3-night.ppm"); ui.night = false;
+      ui.theme = screen::T_NIGHT; page(s, ui, va, h, "test/out/53c-overview-shore-3-night.ppm"); ui.theme = screen::T_DAY;
       std::vector<scr::Dev> v2 = v;
       v2.push_back(add("Blue Smart IP22 12/30", vble::REC_AC_CHARGER, acc(5, 13.52, 3.1, 0.6)));
       page(s, ui, v2, h, "test/out/54-overview-shore-2-sv.ppm");
@@ -356,7 +387,7 @@ int main() {
       };
       for (auto& q : ps) {
         ui = screen::Ui(); scr::lang = scr::LANG_EN;
-        ui.page = q.page; ui.view = q.view; ui.night = q.night;
+        ui.page = q.page; ui.view = q.view; ui.theme = q.night ? screen::T_NIGHT : screen::T_DAY;
         LGFX_Sprite f(&s);
         f.setColorDepth(16); f.createSprite(screen::W, screen::H);
         screen::draw(f, ui, v.data(), v.size(), pi, 1000);
@@ -480,10 +511,10 @@ int main() {
         screen::press(u3, 30, 26, d4.data(), d4.size(), dm, na);
         printf("  (back from the engine's list: %s)\n", u3.page == screen::P_HOME ? "the overview" : "NOT the overview");
       }
-      ui.night = true; page(s, ui, d4, dm, "test/out/69a-demo-engine-night.ppm");
+      ui.theme = screen::T_NIGHT; page(s, ui, d4, dm, "test/out/69a-demo-engine-night.ppm");
       ui.page = screen::P_SOLAR; page(s, ui, d4, dm, "test/out/69b-demo-solar-night.ppm");
       ui.page = screen::P_MENU; ui.view = screen::V_SETTINGS; page(s, ui, d4, dm, "test/out/69c-demo-settings-night.ppm");
-      ui.night = false; ui.page = screen::P_HOME; ui.view = screen::V_LIST;
+      ui.theme = screen::T_DAY; ui.page = screen::P_HOME; ui.view = screen::V_LIST;
       scr::lang = scr::LANG_FI; page(s, ui, d4, dm, "test/out/69d-demo-engine-fi.ppm");
       ui.page = screen::P_HIST; page(s, ui, d4, dm, "test/out/69e-demo-history-fi.ppm");
       ui.page = screen::P_MENU; ui.view = screen::V_DEVICE; ui.sel = 1; page(s, ui, d4, dm, "test/out/69f-demo-xs-fi.ppm");
@@ -518,6 +549,27 @@ int main() {
     screen::Info e = in; ui.histQ = 0; ui.histRange = 0;
     Mem empty; hist::begin(&empty); e.histCount = 0; page(s, ui, v, e, "test/out/35-history-empty-sv.ppm");
     scr::lang = scr::LANG_EN;
+  }
+  {  // products no other picture has: a Phoenix inverter, a Smart Lithium battery and a DC meter (the
+     // SmartShunt as a meter), with the payloads of test/test_decode.py; where they land, and their pages
+    auto raw = [](const char* hex) { Pack p; for (int i = 0; i < 16 && hex[2 * i]; i++) { unsigned b; sscanf(hex + 2 * i, "%2x", &b); p.b[i] = (uint8_t)b; } return p; };
+    Pack inv; inv.put(0, 8, 9); inv.put(8, 16, 0x100); inv.put(24, 16, 1290); inv.put(40, 16, 350); inv.put(56, 15, 23012); inv.put(71, 11, 15);
+    std::vector<scr::Dev> o;
+    o.push_back(add("SmartShunt", 0x02, shunt(13.10, -21.5, 64.0)));
+    o.push_back(add("Phoenix 12/800", 0x03, inv));
+    o.push_back(add("Smart Lithium 200Ah", 0x05, raw("00000006000047a3d1682c1a8d500acd")));
+    o.push_back(add("Fridge meter", 0x0D, raw("fdffe40400008888020000ae28af8a5c")));
+    screen::Ui u; u.page = screen::P_HOME; page(s, u, o, in, "test/out/58-overview-other-products.ppm");
+    u.page = screen::P_MENU; u.view = screen::V_LIST; page(s, u, o, in, "test/out/58b-list-other-products.ppm");
+    u.view = screen::V_DEVICE;
+    u.sel = 1; page(s, u, o, in, "test/out/58c-inverter-overload.ppm");
+    { Pack ok = inv; for (int b = 8; b < 24; b++) ok.b[b >> 3] &= ~(1 << (b & 7));  // no alarm
+      o[1] = add("Phoenix 12/800", 0x03, ok); page(s, u, o, in, "test/out/58h-inverter.ppm"); }
+    u.sel = 2; page(s, u, o, in, "test/out/58d-smart-lithium.ppm");
+    u.sel = 3; page(s, u, o, in, "test/out/58e-dc-meter.ppm");
+    scr::lang = scr::LANG_SV; u.sel = 1; page(s, u, o, in, "test/out/58f-inverter-sv.ppm"); scr::lang = scr::LANG_EN;
+    u = screen::Ui(); u.page = screen::P_MENU; u.view = screen::V_LIST; u.group = 4;  // Loads
+    page(s, u, o, in, "test/out/58g-loads-group.ppm");
   }
   return 0;
 }

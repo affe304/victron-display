@@ -55,6 +55,23 @@ int main() {
   scr::fmt(t, sizeof(t), true, -1234.56, 1, "W"); CHECK(!strcmp(t, "−1 234,6 W"));
   scr::fmt(t, sizeof(t), true, -0.04, 1, "A"); CHECK(!strcmp(t, "0,0 A"));
   scr::fmt(t, sizeof(t), false, 0, 1, "V"); CHECK(!strcmp(t, "– V"));
+  {  // products the boat in the other tests does not have: an inverter (its state and alarms) and a Smart Lithium
+    Pack inv; inv.put(0, 8, 9); inv.put(8, 16, 0); inv.put(24, 16, 1290); inv.put(40, 16, 350); inv.put(56, 15, 23012); inv.put(71, 11, 15);
+    scr::Summary s = scr::summary(mk("Phoenix", 0x03, inv));
+    CHECK(s.level == scr::L_OK && !strcmp(s.head, "On") && strstr(s.line, "12,90 V") && strstr(s.line, "230 V AC") && strstr(s.line, "350 VA"));
+    inv.put(8, 16, 0x100);  // overload
+    s = scr::summary(mk("Phoenix", 0x03, inv));
+    CHECK(s.level == scr::L_BAD && !strcmp(s.head, "Alarm") && !strcmp(s.line, "Alarm: overload"));
+    Pack li;
+    const uint8_t raw[16] = {0, 0, 0, 6, 0, 0, 'G', 0xa3, 0xd1, 'h', ',', 0x1a, 0x8d, 'P', 0x0a, 0xcd};
+    memcpy(li.b, raw, 16);
+    s = scr::summary(mk("Smart Lithium", 0x05, li));
+    CHECK(s.level == scr::L_OK && strstr(s.line, "26,40 V") && strstr(s.line, "37 °C") && strstr(s.line, "3,29–3,31 V"));
+    Pack dm;  // a DC meter with its low voltage alarm
+    dm.put(0, 16, 3); dm.put(16, 16, 1200); dm.put(32, 16, 1); dm.put(64, 2, 3); dm.put(66, 22, (uint32_t)(-2000) & 0x3FFFFF);
+    s = scr::summary(mk("Fridge", 0x0D, dm));
+    CHECK(s.level == scr::L_BAD && !strcmp(s.line, "Alarm: low voltage"));
+  }
 
   // batteries: the most important message wins
   scr::BatState b = scr::battery(mk("B", 0x0A, bms(0)));

@@ -1,4 +1,8 @@
-# Victron Display (Victron-skärm)
+# Spruce Hill Victron Bridge
+
+Hette Victron Display (Victron-skärm) fram till 1.5.0. Från 1.5.0 heter skärmen, dess eget WiFi-nät och
+webbsidan **Spruce Hill Victron Bridge**, och adressen är http://sprucehill.local (förut victrondisplay.local).
+Uppdateringarna kommer från samma ställe som förut, så en skärm med en äldre version hittar 1.5.0 som vanligt.
 
 Freenove FNK0104S (ESP32-S3, 4,0" pekskärm) som läser Victron-enheter via Bluetooth (Instant Readout)
 och visar dem. Den skickar också värdena på NMEA 2000 och till en Cerbo GX, precis som Victron WiFi Bridge
@@ -64,8 +68,14 @@ Se "Det här är inte kontrollerat" längst ner.
   Meny-fliken får en röd prick när något är fel.
 - **+ Lägg till** i enhetslistan: välj en Victron-enhet som hörs i närheten och skriv in nyckeln (0–9, A–F).
   Skärmen provar nyckeln mot det enheten sänder innan den sparas.
-- **Inställningar**: WiFi, NMEA 2000, språk (engelska, svenska eller finska), ljus, dag- eller nattfärger,
+- **Inställningar**: WiFi, NMEA 2000, språk (engelska, svenska eller finska), ljus, färger,
   skärmsläckare, vänd skärmen, röst och volym.
+- **Färger** (1.5.0): Inställningar › Ljus › knappen med temats namn öppnar en sida med sex teman, var och en som en
+  liten bild av översikten i sina egna färger. Ett tryck väljer. **Dag** och **Natt** (som förut), **Röd natt**
+  (bara rött på svart, inget vitt: ögonen behåller mörkerseendet, som instrumenten på natten), **Hav** (mörkblått),
+  **Sand** (varmt och ljust) och **Solljus** (svart på vitt med starka färger, för stark sol). Alla sidor ser
+  likadana ut i alla teman, översiktens energiflöde också; bara färgerna byts. Ingår i säkerhetskopian. En
+  säkerhetskopia från före 1.5.0 ger Dag eller Natt.
 - **Larm vid låg laddnivå**: under nivån som ställs in på SmartShuntens sida i Meny (**Larm under**: av, 10–50 %,
   20 % som standard) piper skärmen tre gånger och säger "Alarm. Battery at 18 percent", visar en röd list på
   Översikt och tänds om den var släckt. Larmet upprepas var 5:e minut tills någon trycker på listan (eller på
@@ -104,13 +114,19 @@ Så att en trasig skärm kan bytas utan att någon lägger in alla enheter igen.
 - **Byta skärm**: flytta SD-kortet till den nya skärmen (med 1.2.0 eller senare). Har den inga enheter står det
   **Säkerhetskopia hittad på SD-kortet** i enhetslistan med knappen **Återställ**. Ett tryck, skärmen startar om
   och allt är som förut.
+- **Fabriksåterställning** (1.5.0): uppe till höger på sidan Säkerhetskopia, två tryck (det andra trycket står i
+  rött och sidan säger vad som raderas). Raderar enheterna, nycklarna, alla inställningar, WiFi och historiken och
+  startar om som ny, på engelska. **Säkerhetskopian på SD-kortet ligger kvar**, så den kan läsas tillbaka med
+  Återställ. Finns också på webbsidan under Säkerhetskopia (frågar en gång till). Historikens flashminne raderas
+  helt, vilket tar några sekunder innan omstarten.
 - **Skyddet**: en skärm skriver av sig själv bara över en säkerhetskopia som den gjort själv (eller återställt från).
   Den gamla skärmens kopia på kortet skrivs alltså inte över av den nya, inte ens om någon lägger till en enhet
   först. Den nya skärmen kan ersätta den först med **Spara nu**, och då bara efter ett andra tryck.
 - **På skärmen**: Meny › Inställningar › **Säkerhetskopia**: vad kortet har (aktuell, äldre, från en annan skärm,
   ingen), **Spara nu** och **Återställ** (två tryck). Utan kort: **Titta igen**.
-- **På webbsidan**: Inställningar › Säkerhetskopia: **Ladda ner säkerhetskopia** (filen till telefonen) och
-  **Återställ** från en fil. Fungerar utan SD-kort.
+- **På webbsidan**: Inställningar › Säkerhetskopia: **Ladda ner säkerhetskopia** (filen till telefonen,
+  `spruce-hill-backup.json`) och **Återställ** från en fil. Fungerar utan SD-kort. Filen på SD-kortet heter som
+  förut, så en äldre skärm kan läsa den.
 - Kortet läses med SDMMC i 1-bitsläge på GPIO 38 (CLK), 40 (CMD) och 39 (D0), som Freenove anger för
   FNK0104-korten. GPIO 38-41, 47 och 48 kan därför inte väljas för CAN-kortet.
 
@@ -128,7 +144,7 @@ WiFi är **av** som standard, eftersom det drar ström. Allt om WiFi finns i en 
   Alltid på behövs för Cerbon. Första gången, när inga enheter är tillagda, är WiFi på i 30 minuter av sig själv.
 - **Internet**: Välj → skärmen söker nätverk → tryck på ett → skriv lösenordet på skärmens tangentbord
   (123 för siffror och tecken, ↑ för en stor bokstav) → OK. Skärmen ansluter direkt, utan omstart.
-- **Eget nät**: Victron-Display, lösenord victron123, http://192.168.4.1. Där finns webbsidan, där man också kan lägga
+- **Eget nät**: Spruce Hill Victron Bridge (före 1.5.0: Victron-Display), lösenord victron123, http://192.168.4.1. Där finns webbsidan, där man också kan lägga
   till enheter från skärmdumpar av VictronConnect, som i bryggan.
 - **Version**: Sök letar online efter en ny version, Installera hämtar den. Skärmen startar om för båda och visar
   sedan WiFi-menyn med svaret. Svaret visar när det kollades ("Senaste versionen · kollat 3 h sedan"), eftersom
@@ -136,8 +152,11 @@ WiFi är **av** som standard, eftersom det drar ström. Allt om WiFi finns i en 
 
 ## Koppla
 CAN-kort (SN65HVD230) för NMEA 2000: **CTX till GPIO21, CRX till GPIO14**, 3V3 och GND.
-GPIO21 och 14 sitter på kortets IO-kontakt (kontrollera på ditt kort). Andra pinnar kan väljas på webbsidan
-under NMEA 2000. NMEA 2000 slås på under Inställningar på skärmen (skärmen startar om).
+GPIO21 och 14 sitter på kortets IO-kontakt (kontrollera på ditt kort). Andra pinnar kan väljas via webbens
+API, men från 1.5.0 bara de som inget annat på kortet använder: GPIO 2, 6, 9, 14 och 21. Övriga sitter på skärmen,
+pekskärmen, ljudet, SD-facket, lysdioden, USB, serieporten eller flash/PSRAM; en PSRAM-pinne skulle få skärmen att
+krascha vid varje start. Sparade pinnar som inte är lediga (från en äldre version eller en säkerhetskopia) byts mot
+21 och 14 vid start. NMEA 2000 slås på under Inställningar på skärmen (skärmen startar om).
 
 Högtalaren sitter i kortets högtalarkontakt.
 
@@ -183,6 +202,14 @@ När WiFi är av lyssnar Bluetooth hela tiden; med WiFi på delas radion.
     python3 tools/make_icons.py          (ikonerna och översiktens linjer, från designens SVG, med cairosvg)
     python3 tools/make_voice.py          (röstklippen, med Kokoro)
 
+Buggletning (1.5.0): `sh test/fuzz.sh 60` matar avkodaren, skärmens modell, alla sidor (med slumpade enheter,
+inställningar och tryck), säkerhetskopian, en historik full av skräp, versionerna och nyckelrättningen med
+slumpade och trasiga värden en minut, med AddressSanitizer och UBSan (stoppar vid minsta läsning utanför ett
+minne). Alla PC-tester går också att köra så. Hittade i 1.5.0: historiken kunde bli tom i upp till 5 minuter när
+klockan ställdes tillbaka lite; en kortare lista medan den var nerskrollad visade en tom sida; en enhet borttagen på
+webbsidan medan en annan enhets sida var öppen kunde få skärmen att glida till fel enhet (och ett andra tryck på Ta
+bort radera den); CAN-pinnarna godtogs utan kontroll mot det kortet redan använder.
+
 ## Det här är inte kontrollerat
 - Provat på FNK0104S: start, WiFi (accesspunkten, av och på flera gånger) och omstarter, via den seriella porten.
   Inte provat: vad skärmen visar, pekskärmen i liggande läge, skärmsläckaren, pulsen, TTG och vila/laddas, Bluetooth-enheter, NMEA 2000.
@@ -199,3 +226,6 @@ När WiFi är av lyssnar Bluetooth hela tiden; med WiFi på delas radion.
 - GPIO21 och 14 för CAN-kortet: tagna från 2,8"-kortets IO-kontakt.
 - Felkoderna E-Bnn antas vara samma nummer som batteriet skickar. Larmens ordning (W/A-B01 till B09) följer bryggan.
 - Provat på kortet: uppdatering från GitHub via WiFi-menyn (1.0.2 → 1.0.3). Uppdatering från fil på webbsidan är inte provad.
+- 1.5.0 (teman, fabriksåterställning, namnet) är bara ritat och testat på PC. Röd natt är inte provad i mörker på
+  panelen: hur rött den verkligen lyser beror på panelen. Raderingen av historikens flashminne vid
+  fabriksåterställning är inte provad på kortet.

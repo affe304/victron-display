@@ -88,13 +88,19 @@ struct Actions {
   void (*charges)(int device, uint8_t c) = nullptr;  // a DC-DC charger: what it charges (scr::Charges)
   const char* (*backupSave)() = nullptr;     // a backup on the card now; nullptr = ok, else an error
   const char* (*backupRestore)() = nullptr;  // put the card's backup back (restarts); nullptr = ok
+  void (*factoryReset)() = nullptr;          // erase everything and start as new (restarts)
 };
 
 // The overview, the history, and everything else under Menu. The solar page (between the
 // overview and the history) is there only while a solar charger is added.
 enum Page : uint8_t { P_HOME, P_HIST, P_MENU, P_SOLAR };
 // Menu opens on the device list. Settings › WiFi › networks › password.
-enum View : uint8_t { V_LIST, V_DEVICE, V_SETTINGS, V_NEAR, V_KEY, V_WIFI, V_NETS, V_PASS, V_BACKUP };
+enum View : uint8_t { V_LIST, V_DEVICE, V_SETTINGS, V_NEAR, V_KEY, V_WIFI, V_NETS, V_PASS, V_BACKUP, V_THEME };
+// The colours. The pages look the same in all of them (the overview's energy flow too), only the
+// colours change. Red night keeps the eyes used to the dark, as on the boat's instruments at night.
+enum ThemeId : uint8_t { T_DAY, T_NIGHT, T_RED, T_OCEAN, T_SAND, T_SUN, T_COUNT };
+const char* themeName(uint8_t t);  // in the screen's language
+bool themeDark(uint8_t t);          // light figures on a dark page
 
 struct Ui {
   Page page = P_HOME;
@@ -115,7 +121,7 @@ struct Ui {
   // settings changed on the screen; screen.cpp applies them and main saves them
   uint8_t bright = 70;  // %
   bool flip = false;
-  bool night = false;   // dark colours
+  uint8_t theme = T_DAY;  // the colours (ThemeId)
   bool voice = true;
   uint8_t volume = 70;  // %
   uint8_t sleepMin = 5; // the screen goes dark after this many minutes without a touch, 0 = never
@@ -136,12 +142,12 @@ void draw(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in, 
 bool pulsing();
 int drawPulse(lgfx::LovyanGFX& g, uint32_t ms, int rects[2][4]);
 // The start screen: a bar filled to progress (0..1, below 0: empty) and what it is doing
-void splash(lgfx::LovyanGFX& g, const char* line, bool night, float progress = -1);
+void splash(lgfx::LovyanGFX& g, const char* line, uint8_t theme, float progress = -1);
 // The update's own screen: a turning ring of dots, the title, a bar, the step it is on and a note.
 // progress 0..1, or below 0 while not known (the bar then has a piece going back and forth).
 // updateAnim() draws only the moving parts again, for time ms, and gives where they are
 // (x, y, w, h each), so only they need sending.
-void updateScreen(lgfx::LovyanGFX& g, bool night, const char* title, const char* line, const char* note,
+void updateScreen(lgfx::LovyanGFX& g, uint8_t theme, const char* title, const char* line, const char* note,
                   float progress, uint32_t ms);
 void updateAnim(lgfx::LovyanGFX& g, float progress, uint32_t ms, int rects[2][4]);
 // A touch at x, y on what was drawn last. Changes ui and calls the actions. True: redraw.

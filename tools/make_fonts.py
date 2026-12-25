@@ -18,7 +18,7 @@ FONTS = [  # name, file, pixel size, characters. Light figures and calm weights,
     ("FONT_L", "InterDisplay-Regular.otf", 34, TEXT), # the hex keys, the update's title
     ("FONT_V", "InterDisplay-Light.otf", 32, TEXT),   # values in the cards: 42,1 A, Off
     ("FONT_B", "InterDisplay-Light.otf", 44, NUM + "WAVkh"),  # the state of charge, solar power
-    ("FONT_X", "Inter-Bold.otf", 30, "Victron Display"),       # the start screen
+    ("FONT_X", "Inter-Bold.otf", 30, "Spruce Hill"),           # the start screen
 ]
 
 def vlw(path, px, chars):

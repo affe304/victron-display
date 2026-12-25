@@ -89,12 +89,13 @@ int16_t s16(double x) { return x < -32768 ? -32768 : x > 32767 ? 32767 : (int16_
 
 void begin(Flash* f) {
   fl = f;
-  slots = f->size() / SECTOR * PER_SECTOR;
+  slots = f ? f->size() / SECTOR * PER_SECTOR : 0;
   head = 0;
   lastSeq = 0;
   stored = 0;
   cached = -1;
   acc = Acc();
+  if (!slots) return;
   int32_t h = f->loadHead();
   if (h < 0 || (uint32_t)h * PER_SECTOR >= slots) return;  // nothing of ours yet: start at sector 0
   // From the first record of the head sector, as long as the numbers follow on (also into the
@@ -192,6 +193,7 @@ void feed(uint32_t ms, uint32_t unixNow, float soc, float v, float a, float eng,
 
 void series(Qty q, uint32_t rangeS, uint32_t unixNow, int cols, Series& s) {
   if (cols > MAX_COLS) cols = MAX_COLS;
+  if (cols < 0) cols = 0;
   s = Series();
   s.cols = cols;
   static float sum[MAX_COLS], sum2[MAX_COLS];  // static: kept off the small stack
@@ -201,7 +203,7 @@ void series(Qty q, uint32_t rangeS, uint32_t unixNow, int cols, Series& s) {
     sum[i] = sum2[i] = 0;
     n[i] = n2[i] = 0;
   }
-  if (!fl || !stored || !rangeS) return;
+  if (!fl || !stored || !rangeS || !cols) return;
   uint32_t want = lastSeq;
   for (uint32_t k = 1; k <= stored; k++) {
     Rec r;
@@ -211,7 +213,8 @@ void series(Qty q, uint32_t rangeS, uint32_t unixNow, int cols, Series& s) {
     // How old: by the clock when both times are known, else by counting records (5 minutes each,
     // as if there had been no pause)
     uint32_t age = (k - 1) * PERIOD_S;
-    if (unixNow && r.time && r.time <= unixNow + PERIOD_S) age = unixNow - r.time;
+    // (a record up to 5 minutes ahead of the clock, after the clock was put back a little: now)
+    if (unixNow && r.time && r.time <= unixNow + PERIOD_S) age = r.time > unixNow ? 0 : unixNow - r.time;
     if (age >= rangeS) break;
     int x = cols - 1 - (int)((uint64_t)age * cols / rangeS);
     if (x < 0) x = 0;

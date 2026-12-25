@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Victron Display</title>
+<title>Spruce Hill Victron Bridge</title>
 <style>
 :root{--bg:#eef1f3;--card:#fff;--ink:#14222e;--dim:#5a6b78;--line:#d7dee3;--act:#0b5d7a;--ok:#1c7c54;--warn:#a65f00;--bad:#b3342b;color-scheme:light dark}
 @media(prefers-color-scheme:dark){:root{--bg:#0f181f;--card:#18242d;--ink:#e6edf1;--dim:#93a5b1;--line:#2a3a45;--act:#62b6d3;--ok:#58c393;--warn:#e0a04a;--bad:#ef8077}}
@@ -36,7 +36,7 @@ ol{padding-left:20px;margin:6px 0;font-size:14px;color:var(--dim)}
 .err{color:var(--bad);font-size:14px;min-height:21px;margin:10px 0 0}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px}.top select{width:auto;min-height:38px;padding:6px 8px;margin:0;font-size:14px}
 </style></head><body><main>
-<div class="top"><h1>Victron Display</h1><select id="lang" aria-label="Language / Språk"><option value="en">English</option><option value="sv">Svenska</option></select></div>
+<div class="top"><h1>Spruce Hill Victron Bridge</h1><select id="lang" aria-label="Language / Språk"><option value="en">English</option><option value="sv">Svenska</option></select></div>
 <div class="chain" aria-live="polite"><div><b data-t="Devices"></b><span id="cDev">–</span></div><div><b>WiFi</b><span id="cWifi">–</span><span id="cNet"></span></div><div><b>Cerbo</b><span id="cGx">–</span></div></div>
 <p class="dim" id="hint"></p>
 <h2 data-t="Sent to the Cerbo"></h2><div class="box" id="mine"></div>
@@ -73,7 +73,9 @@ ol{padding-left:20px;margin:6px 0;font-size:14px;color:var(--dim)}
 <p class="dim" id="bSd"></p>
 <p class="err" id="bErr"></p><div class="row"><button class="main" id="bGet" data-t="Download backup"></button></div>
 <p class="dim" style="margin-top:18px" data-t="Restore on this display from a file:"></p><label><span data-t="Backup file (.json)"></span><input id="bFile" type="file" accept=".json,application/json"></label>
-<p class="err" id="rErr"></p><div class="row"><button id="bGo" data-t="Restore"></button></div></div></details>
+<p class="err" id="rErr"></p><div class="row"><button id="bGo" data-t="Restore"></button></div>
+<p class="dim" style="margin-top:18px" data-t="Factory reset: erases the devices, their keys, all settings, WiFi and the history. The backup on the SD card stays."></p>
+<p class="err" id="fErr"></p><div class="row"><button id="fGo" data-t="Factory reset"></button></div></div></details>
 </main>
 <dialog id="dlg"><h2 id="dTitle"></h2><p class="dim mono" id="dMac"></p>
 <label id="dMacBox" hidden><span data-t="MAC address"></span><input id="dMacIn" class="mono" autocomplete="off"></label>
@@ -117,7 +119,9 @@ const SV={
 'SD card: the backup is up to date, {0} devices.':'SD-kort: säkerhetskopian är aktuell, {0} enheter.','SD card: an older backup, {0} devices. A new one is saved in a moment.':'SD-kort: en äldre säkerhetskopia, {0} enheter. En ny sparas strax.',
 'Saved {0} ago.':'Sparad för {0} sedan.','The backup file is empty or too big':'Säkerhetskopian är tom eller för stor','The backup file is damaged':'Säkerhetskopian är skadad',
 'This is not a backup from the display':'Det här är ingen säkerhetskopia från skärmen','The backup is from a newer version. Update the display first.':'Säkerhetskopian är från en nyare version. Uppdatera skärmen först.',
-'The backup has no devices':'Säkerhetskopian har inga enheter','End the demo first.':'Avsluta demon först.','{0} min':'{0} min','{0} h':'{0} tim','less than a minute':'mindre än en minut',
+'The backup has no devices':'Säkerhetskopian har inga enheter','Factory reset':'Fabriksåterställning',
+'Factory reset: erases the devices, their keys, all settings, WiFi and the history. The backup on the SD card stays.':'Fabriksåterställning: raderar enheterna, deras nycklar, alla inställningar, WiFi och historiken. Säkerhetskopian på SD-kortet ligger kvar.',
+'Erase everything on the display? This cannot be undone.':'Radera allt på skärmen? Det går inte att ångra.','Erased. The display restarts as new.':'Raderat. Skärmen startar om som ny.','End the demo first.':'Avsluta demon först.','{0} min':'{0} min','{0} h':'{0} tim','less than a minute':'mindre än en minut',
 'The display restarts and checks online. It takes about 20 seconds.':'Skärmen startar om och kollar online. Det tar ungefär 20 sekunder.',
 'The display restarts, downloads and installs. It takes about a minute.':'Skärmen startar om, laddar ner och installerar. Det tar ungefär en minut.',
 'There is no newer version online.':'Det finns ingen nyare version online.','The display could not connect to the WiFi network.':'Skärmen kunde inte ansluta till WiFi-nätet.',
@@ -153,7 +157,7 @@ const SV={
 'The key does not fit the device. Take a new screenshot, or compare with the picture:':'Nyckeln passar inte enheten. Ta en ny skärmdump, eller jämför med bilden:',
 'The display does not hear the device well enough to check the key. Compare with the picture:':'Skärmen hör inte enheten nog för att kontrollera nyckeln. Jämför med bilden:',
 'Searching …':'Söker …','Other network …':'Annat nätverk …',
-'Saved. The display restarts. Connect the phone to {0} and open http://victrondisplay.local. If the network Victron-Display comes back, the password was wrong.':'Sparat. Skärmen startar om. Anslut telefonen till {0} och öppna http://victrondisplay.local. Kommer nätet Victron-Display tillbaka var lösenordet fel.',
+'Saved. The display restarts. Connect the phone to {0} and open http://sprucehill.local. If the network Spruce Hill Victron Bridge comes back, the password was wrong.':'Sparat. Skärmen startar om. Anslut telefonen till {0} och öppna http://sprucehill.local. Kommer nätet Spruce Hill Victron Bridge tillbaka var lösenordet fel.',
 'Saved.':'Sparat.','Saved. If it changed, the display restarts.':'Sparat. Ändras det startar skärmen om.','Choose a file first.':'Välj en fil först.','Installing …':'Installerar …','Done. The display restarts.':'Klart. Skärmen startar om.',
 // from the display
 'Solar charger':'Solcellsregulator','Battery monitor':'Batterimonitor','DC/DC charger':'DC/DC-laddare','Lithium battery':'Litiumbatteri','AC charger':'Landströmsladdare','DC meter':'DC-mätare','Unknown type':'Okänd typ',
@@ -170,7 +174,7 @@ const SV={
 'solar charger, DC-DC and charger':'solcellsregulator, DC-DC och laddare'};
 let L='en';try{L=localStorage.getItem('lang')||'en'}catch(e){}if(!/^(en|sv)$/.test(L))L='en';
 const T=(s,...a)=>String((L=='sv'&&SV[s])||s).replace(/\{(\d)\}/g,(m,i)=>a[i]);
-function lang(){document.documentElement.lang=L;$('lang').value=L;document.title=L=='sv'?'Victron-skärm':'Victron Display';
+function lang(){document.documentElement.lang=L;$('lang').value=L;document.title='Spruce Hill Victron Bridge';
  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=T(e.dataset.t));document.querySelectorAll('[data-tp]').forEach(e=>e.placeholder=T(e.dataset.tp));
  $('dDel').textContent=T(delSure?'Really delete':'Delete');if(S){draw();drawPgn()}if(jobs.length)rows();
  document.querySelectorAll('#ssid option[value="*"]').forEach(o=>o.textContent=T('Other network …'))}
@@ -258,16 +262,18 @@ $('dDel').onclick=()=>{if(!delSure){delSure=true;$('dDel').textContent=T('Really
 async function scan(){$('ssid').innerHTML=`<option value="">${T('Searching …')}</option>`;for(let i=0;i<12;i++){try{const r=await(await fetch('/api/wifi/scan')).json();if(!r.busy){$('ssid').innerHTML=r.nets.map(x=>`<option${S&&x.ssid==S.wifi.ssid?' selected':''}>${esc(x.ssid)}</option>`).join('')+`<option value="*">${T('Other network …')}</option>`;$('ssid').onchange();return}}catch(e){}await new Promise(r=>setTimeout(r,1500))}$('ssid').innerHTML=`<option value="*">${T('Other network …')}</option>`;$('ssid').onchange()}
 $('ssid').onchange=()=>$('otherBox').hidden=$('ssid').value!='*';
 let scanned=false;$('wBox').ontoggle=()=>{if($('wBox').open&&!scanned){scanned=true;scan()}};$('wScan').onclick=scan;
-$('wSave').onclick=()=>run('wSave','wErr',async()=>{const s=$('ssid').value=='*'?$('other').value:$('ssid').value;await post('/api/wifi',{ssid:s,pass:$('pass').value});$('wErr').textContent=T('Saved. The display restarts. Connect the phone to {0} and open http://victrondisplay.local. If the network Victron-Display comes back, the password was wrong.',s)});
+$('wSave').onclick=()=>run('wSave','wErr',async()=>{const s=$('ssid').value=='*'?$('other').value:$('ssid').value;await post('/api/wifi',{ssid:s,pass:$('pass').value});$('wErr').textContent=T('Saved. The display restarts. Connect the phone to {0} and open http://sprucehill.local. If the network Spruce Hill Victron Bridge comes back, the password was wrong.',s)});
 $('gSave').onclick=()=>run('gSave','gErr',async()=>{await post('/api/cerbo',{ip:$('gx').value});$('gErr').textContent=T('Saved.')});
 $('nSave').onclick=()=>run('nSave','nErr',async()=>{const o={on:$('nOn').checked?1:0};if(S.n2k.can){o.timing=$('nTim').value;o.lom=$('nLom').checked?1:0}await post('/api/n2k',o);$('nErr').textContent=T('Saved. If it changed, the display restarts.')});
 $('uCheck').onclick=()=>run('uCheck','nuErr',async()=>{await post('/api/update/check',{});setTimeout(tick,600)});
 $('uNet').onclick=()=>run('uNet','nuErr',async()=>{await post('/api/update/online',{});setTimeout(tick,600)});
 $('bGet').onclick=()=>run('bGet','bErr',async()=>{const r=await fetch('/api/backup',{method:'POST',headers:{'X-Brygga':'1'}});if(!r.ok)throw Error(T('Something went wrong'));
- const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='victron-display-backup.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)});
+ const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='spruce-hill-backup.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)});
 $('bGo').onclick=()=>run('bGo','rErr',async()=>{const f=$('bFile').files[0];if(!f)throw Error(T('Choose a file first.'));
  const r=await fetch('/api/restore',{method:'POST',headers:{'X-Brygga':'1','Content-Type':'text/plain'},body:await f.text()});const j=await r.json();if(!r.ok)throw Error(T(j.error||'Something went wrong'));
  $('rErr').textContent=T('Restored. The display restarts.')});
+$('fGo').onclick=()=>run('fGo','fErr',async()=>{if(!confirm(T('Erase everything on the display? This cannot be undone.')))return;
+ await post('/api/reset',{});$('fErr').textContent=T('Erased. The display restarts as new.')});
 $('uGo').onclick=()=>run('uGo','uErr',async()=>{const f=$('bin').files[0];if(!f)throw Error(T('Choose a file first.'));$('uErr').textContent=T('Installing …');const d=new FormData();d.append('f',f);await post('/api/update',d);$('uErr').textContent=T('Done. The display restarts.')});
 lang();
 tick().then(()=>{if(S){$('gx').value=S.cerbo.manual;$('nOn').checked=S.n2k.on;if(!S.wifi.ok)$('wBox').open=true}});setInterval(tick,2000);

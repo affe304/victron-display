@@ -1,4 +1,4 @@
-// Victron-skärm (Victron Display): Victron WiFi Bridge with a screen, on a Freenove FNK0104S.
+// Spruce Hill Victron Bridge (was Victron Display): Victron WiFi Bridge with a screen, on a Freenove FNK0104S.
 // Reads Victron BLE Instant Readout, shows it on the screen (screen.cpp), and like the bridge sends
 // it on NMEA 2000 and over WiFi to a Cerbo GX.
 //
@@ -61,8 +61,8 @@ SET_LOOP_TASK_STACK_SIZE(24 * 1024);
 #define TRACE(...) do {} while (0)
 #endif
 
-#define HOSTNAME "victrondisplay"
-#define AP_SSID "Victron-Display"
+#define HOSTNAME "sprucehill"  // http://sprucehill.local
+#define AP_SSID "Spruce Hill Victron Bridge"
 #define AP_PASS "victron123"
 #define UDP_PORT 18550
 #define VICTRON_COMPANY_ID 0x02E1
@@ -238,6 +238,12 @@ static uint8_t freeInstance() {
   return 250;
 }
 
+// The pins a CAN board may use: the ones nothing on the board uses. Taken: the screen (10-13, 45, 46),
+// touch and the sound chip's I2C (15-18), the sound (1, 4, 5, 7, 8), the SD card slot (38-41, 47, 48),
+// the LED (42), USB (19, 20), the serial port (43, 44), flash and PSRAM (26-37), start-up pins (0, 3);
+// 22-25 do not exist. A wrong one here (a PSRAM pin) would stop the display at every start.
+static bool canPinFree(int p) { return p == 2 || p == 6 || p == 9 || p == 14 || p == 21; }
+
 // --------------------------------------------------------------- storage ----
 
 static uint32_t backupDirtyAt = 0;  // something saved changed: a new backup on the SD card soon
@@ -296,7 +302,7 @@ static void loadConfig() {
 // changed by moving the card. The card is read with SDMMC in 1-bit mode, on the pins Freenove gives
 // for the FNK0104 boards' card slot.
 static constexpr int SD_CLK = 38, SD_CMD = 40, SD_D0 = 39;
-static const char* const BK_U8[] = {"lang", "bright", "volume", "sleep", "idle", "alarmsoc", "startalarm", "wifimode",
+static const char* const BK_U8[] = {"lang", "bright", "volume", "sleep", "idle", "alarmsoc", "startalarm", "wifimode", "theme",
                                     "n2ktx", "n2krx", "n2ktim", "n2kaddr"};
 static const char* const BK_BOOL[] = {"flip", "night", "voice", "n2k", "n2klom"};
 static const char* const BK_STR[] = {"ssid", "pass", "cerbo"};
@@ -343,10 +349,15 @@ static const char* restoreBackup(const char* json, size_t n) {
   serializeJson(doc["devices"], dv);
   prefs.putBytes("devices", dv.c_str(), dv.length());
   JsonObject st = doc["settings"];
-  for (const char* k : BK_U8)
-    if (st[k].is<int>()) prefs.putUChar(k, (uint8_t)st[k].as<int>());
+  for (const char* k : BK_U8) {
+    if (!st[k].is<int>()) continue;
+    int v = st[k].as<int>();
+    if ((!strcmp(k, "n2ktx") || !strcmp(k, "n2krx")) && !canPinFree(v)) continue;  // made by hand, or by mistake
+    prefs.putUChar(k, (uint8_t)v);
+  }
   for (const char* k : BK_BOOL)
     if (st[k].is<bool>()) prefs.putBool(k, st[k].as<bool>());
+  if (!st["theme"].is<int>() && st["night"].is<bool>()) prefs.remove("theme");  // from before 1.5.0: night says it
   for (const char* k : BK_STR)
     if (st[k].is<const char*>()) prefs.putString(k, st[k].as<const char*>());
   prefs.putBool("demo", false);
@@ -587,7 +598,8 @@ static void startN2k() {
   for (int i = 0; i < n2k::PGN_COUNT; i++) transmitted[i] = n2k::PGNS[i].pgn;
   uint32_t unique = (uint32_t)(ESP.getEfuseMac() >> 16) & 0x1FFFFF;
   // LEN 3 (150 mA): powered from the N2K bus via a 12-5 V converter, with WiFi peaks
-  n2kBus.SetProductInformation("VICTRON-DISP", 100, "Victron Display", FW_VERSION, "Victron Display", 3);
+  n2kBus.SetProductInformation("SH-VICTRON-BRIDGE", 100, "Spruce Hill Victron Bridge", FW_VERSION,
+                               "Spruce Hill Victron Bridge", 3);
   n2kBus.SetDeviceInformation(unique, 170, 35, 2046);  // battery, electrical generation
   n2kBus.SetMode(tNMEA2000::N2km_ListenAndNode, prefs.getUChar("n2kaddr", 42));
   n2kBus.EnableForward(false);
@@ -616,7 +628,9 @@ static void startN2k() {
         setClock((uint32_t)days * 86400u + (uint32_t)secs);
     }
   });
-  n2kBus.setPins((gpio_num_t)prefs.getUChar("n2ktx", CAN_TX), (gpio_num_t)prefs.getUChar("n2krx", CAN_RX));
+  int tx = prefs.getUChar("n2ktx", CAN_TX), rx = prefs.getUChar("n2krx", CAN_RX);
+  if (!canPinFree(tx) || !canPinFree(rx) || tx == rx) tx = CAN_TX, rx = CAN_RX;  // saved by an older version
+  n2kBus.setPins((gpio_num_t)tx, (gpio_num_t)rx);
   n2kBus.setTiming(prefs.getUChar("n2ktim", 0));
   n2kBus.setListenOnly(prefs.getBool("n2klom", false));
   n2kBus.Open();
@@ -979,6 +993,7 @@ static void handleDeviceDelete() {
       if (devices[i].mac == mac) {
         devices.erase(devices.begin() + i);
         saveDevices();
+        screen::devicesChanged();
         break;
       }
   reply(200);
@@ -1044,9 +1059,8 @@ static void handleN2kSave() {
   }
   if (server.hasArg("tx") && server.hasArg("rx")) {  // other pins: applied after a restart
     int tx = server.arg("tx").toInt(), rx = server.arg("rx").toInt();
-    if (tx < 0 || rx < 0 || tx > 48 || rx > 48 || tx == rx) return reply(400, "Choose two different pins.");
-    auto sdPin = [](int p) { return p == 38 || p == 39 || p == 40 || p == 41 || p == 47 || p == 48; };
-    if (sdPin(tx) || sdPin(rx)) return reply(400, "GPIO 38-41, 47 and 48 go to the SD card slot. Choose other pins.");
+    if (!canPinFree(tx) || !canPinFree(rx) || tx == rx)
+      return reply(400, "Choose two different free pins: GPIO 2, 6, 9, 14 or 21.");
     if (tx != n2kBus.txGpio() || rx != n2kBus.rxGpio()) {
       prefs.putUChar("n2ktx", tx);
       prefs.putUChar("n2krx", rx);
@@ -1111,10 +1125,22 @@ static void handleBackupGet() {
   makeBackup(doc);
   String s;
   serializeJsonPretty(doc, s);
-  server.sendHeader("Content-Disposition", "attachment; filename=\"victron-display-backup.json\"");
+  server.sendHeader("Content-Disposition", "attachment; filename=\"spruce-hill-backup.json\"");
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", s);
 }
+// Factory reset: done just before the restart (in loop()), so nothing saves anything after it
+static bool eraseAtRestart = false;
+static void factoryReset() {
+  eraseAtRestart = true;
+  restartAt = millis() + 1500;
+}
+static void handleFactoryReset() {
+  if (!guarded()) return;
+  factoryReset();
+  reply(200);
+}
+
 static void handleRestore() {
   if (!guarded()) return;
   if (demoOn) return reply(400, "End the demo first.");
@@ -1145,6 +1171,7 @@ static void setupWeb() {
   server.on("/api/update/online", HTTP_POST, handleUpdateOnline);
   server.on("/api/backup", HTTP_POST, handleBackupGet);
   server.on("/api/restore", HTTP_POST, handleRestore);
+  server.on("/api/reset", HTTP_POST, handleFactoryReset);
   server.onNotFound([] {  // also makes phones open the page when they join our network
     server.sendHeader("Location", apOn ? "http://192.168.4.1/" : "/");
     server.send(302, "text/plain", "");
@@ -1528,8 +1555,10 @@ void setup() {
   demoOn = prefs.getBool("demo", false);
   scr::lang = prefs.getUChar("lang", scr::LANG_EN);
   if (scr::lang >= scr::LANG_COUNT) scr::lang = scr::LANG_EN;
+  // the colours: saved as a theme since 1.5.0, as day or night before
+  uint8_t theme = prefs.isKey("theme") ? prefs.getUChar("theme") : prefs.getBool("night", false) ? screen::T_NIGHT : screen::T_DAY;
   screen::begin(prefs.getUChar("bright", 70), prefs.getBool("flip", false), prefs.getBool("voice", true),
-                prefs.getUChar("volume", 70), prefs.getBool("night", false), prefs.getUChar("sleep", 5),
+                prefs.getUChar("volume", 70), theme, prefs.getUChar("sleep", 5),
                 prefs.getUChar("idle", 10), alarmSoc = prefs.getUChar("alarmsoc", 20),
                 alarmStart = prefs.getUChar("startalarm", 120));
   screen::message(scr::tr("Starting"), 0.15f);
@@ -1594,7 +1623,7 @@ void setup() {
   screen::message(scr::tr("Bluetooth on, listening for devices …"), 0.85f);
   if (n2kOn) startN2k();
   TRACE("setup done\n");
-  Serial.printf("\nVictron Display %s, %u devices\n", FW_VERSION, (unsigned)devices.size());
+  Serial.printf("\nSpruce Hill Victron Bridge %s, %u devices\n", FW_VERSION, (unsigned)devices.size());
 }
 
 // Serial console (diagnostics without the web page): n = NMEA 2000 on, o = off, s = status,
@@ -1831,6 +1860,7 @@ static void serviceScreen() {
   act.charges = actCharges;
   act.backupSave = actBackupSave;
   act.backupRestore = actBackupRestore;
+  act.factoryReset = factoryReset;
   if (demoOn) screen::service(demoView, demoN, info, act);
   else screen::service(view, n, info, act);
   screen::Ui u;
@@ -1839,7 +1869,8 @@ static void serviceScreen() {
     prefs.putBool("flip", u.flip);
     prefs.putBool("voice", u.voice);
     prefs.putUChar("volume", u.volume);
-    prefs.putBool("night", u.night);
+    prefs.putUChar("theme", u.theme);
+    prefs.putBool("night", screen::themeDark(u.theme));  // for an older version, if one is put back
     prefs.putUChar("lang", scr::lang);
     prefs.putUChar("sleep", u.sleepMin);
     prefs.putUChar("idle", u.idleTenths);
@@ -1893,7 +1924,25 @@ void loop() {
   if (loops < 3 || (loops % 500) == 0) TRACE("loop %u heap=%u\n", (unsigned)loops, (unsigned)ESP.getFreeHeap());
   loops++;
 #endif
-  if (restartAt && (int32_t)(now - restartAt) > 0) ESP.restart();
+  if (restartAt && (int32_t)(now - restartAt) > 0) {
+    if (eraseAtRestart) {
+      // the history's flash area (a few seconds, a block at a time), then every saved setting
+      Serial.println("Factory reset: erasing");
+      if (histFlash.p)
+        for (uint32_t o = 0, size = histFlash.p->size / 4096 * 4096; o < size;) {
+          uint32_t n = size - o < 65536 ? size - o : 65536;
+          esp_partition_erase_range(histFlash.p, o, n);
+          o += n;
+          delay(1);
+        }
+      prefs.clear();
+      Preferences p;
+      p.begin("netupd", false);
+      p.clear();
+      p.end();
+    }
+    ESP.restart();
+  }
 
   if (wifiWanted(now)) {
     TIMED(0, wifiStart(); if (wifiRunning) {

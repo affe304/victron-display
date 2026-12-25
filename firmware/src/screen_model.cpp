@@ -169,6 +169,9 @@ static void append(char* out, size_t n, const char* t) {
 // Common reasons for not showing values. True when one of them applies.
 static bool silent(const Dev& d, Level& lv, char* head, size_t hn, char* line, size_t ln) {
   char ago[16];
+  lv = L_OK;
+  if (hn) *head = 0;
+  if (ln) *line = 0;
   if (d.wrongKey) {
     lv = L_BAD;
     snprintf(head, hn, "%s", tr("Wrong key"));
@@ -188,7 +191,7 @@ static bool silent(const Dev& d, Level& lv, char* head, size_t hn, char* line, s
     snprintf(line, ln, "%s", tr("Its Bluetooth is off without shore power, or it is out of reach."));
     return true;
   }
-  if (d.age == NEVER) {
+  if (d.age == NEVER || !d.dec) {  // (main gives values exactly when it gives an age)
     lv = L_BAD;
     snprintf(head, hn, "%s", tr("Not heard"));
     if (d.heard == NEVER) snprintf(line, ln, "%s", tr("Not heard since start. Is Bluetooth on, and the screen close enough?"));
@@ -528,7 +531,7 @@ Summary summary(const Dev& d) {
     return s;
   }
   if (silent(d, s.level, s.head, sizeof(s.head), s.line, sizeof(s.line))) return s;
-  double soc, v, a, ah;
+  double soc = 0, v = 0, a = 0, ah = 0;
   bool hs = get(d, "/Soc", soc), hv = get(d, "/Dc/0/Voltage", v), ha = get(d, "/Dc/0/Current", a),
        hah = get(d, "/ConsumedAmphours", ah);
   char x[16], y[16], z[24];
@@ -542,12 +545,46 @@ Summary summary(const Dev& d) {
   } else {
     snprintf(s.line, sizeof(s.line), "%s · %s", x, y);
   }
+  if (d.rt == vble::REC_INVERTER) {  // its state, and what it gives: DC in, AC out
+    double st, acV = 0, va = 0;
+    if (get(d, "/State", st)) {
+      snprintf(s.head, sizeof(s.head), "%s", stateText((int)st));
+      if ((int)st == 2) s.level = L_BAD;
+    }
+    bool hac = get(d, "/Ac/Out/L1/V", acV), hva = get(d, "/Ac/Out/L1/S", va);
+    char p[16], q[16];
+    fmt(p, sizeof(p), hac, acV, 0, "V AC");
+    fmt(q, sizeof(q), hva, va, 0, "VA");
+    snprintf(s.line, sizeof(s.line), "%s · %s · %s", x, p, q);
+  } else if (d.rt == vble::REC_SMART_LITHIUM) {  // no state of charge: the cells, lowest and highest
+    double t = 0, lo = 0, hi = 0;
+    bool ht = get(d, "/Dc/0/Temperature", t), hl = get(d, "/System/MinCellVoltage", lo), hh = get(d, "/System/MaxCellVoltage", hi);
+    char p[16], q[16], r[16];
+    fmt(p, sizeof(p), ht, t, 0, "°C");
+    fmt(q, sizeof(q), hl, lo, 2, "");
+    fmt(r, sizeof(r), hh, hi, 2, "V");
+    snprintf(s.line, sizeof(s.line), "%s · %s · %s–%s", x, p, q, r);
+  }
   if (d.rt == vble::REC_BATTERY_MONITOR) {
     Shunt sh = shunt(&d, 1);
     if (sh.level >= L_WARN) {
       s.level = sh.level;
       snprintf(s.line, sizeof(s.line), "%s", sh.note);
     }
+  } else {  // an inverter or a DC meter: the first alarm it sends, in red
+    static const struct { const char* p; const char* t; } AL[] = {
+        {"/Alarms/Overload", "Alarm: overload"}, {"/Alarms/LowVoltage", "Alarm: low voltage"},
+        {"/Alarms/HighVoltage", "Alarm: high voltage"}, {"/Alarms/HighTemperature", "Alarm: high temperature"},
+        {"/Alarms/LowTemperature", "Alarm: low temperature"}, {"/Alarms/Ripple", "Alarm: DC ripple"},
+        {"/Alarms/LowVoltageAcOut", "Alarm: low AC voltage"}, {"/Alarms/HighVoltageAcOut", "Alarm: high AC voltage"}};
+    double al;
+    for (auto& a : AL)
+      if (get(d, a.p, al) && al >= 1) {
+        s.level = L_BAD;
+        snprintf(s.head, sizeof(s.head), "%s", tr("Alarm"));
+        snprintf(s.line, sizeof(s.line), "%s", tr(a.t));
+        break;
+      }
   }
   return s;
 }

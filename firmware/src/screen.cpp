@@ -151,11 +151,11 @@ void apply() {
 
 }  // namespace
 
-void begin(uint8_t bright, bool flip, bool voice, uint8_t volume, bool night, uint8_t sleepMin,
+void begin(uint8_t bright, bool flip, bool voice, uint8_t volume, uint8_t theme, uint8_t sleepMin,
            uint8_t idleTenths, uint8_t alarmSoc, uint8_t startTenths) {
   ui.alarmSoc = alarmSoc;
   ui.startTenths = startTenths;
-  ui.night = night;
+  ui.theme = theme < T_COUNT ? theme : T_DAY;
   ui.sleepMin = sleepMin;
   ui.idleTenths = idleTenths ? idleTenths : 10;
   ui.bright = bright < 5 ? 5 : bright > 100 ? 100 : bright;
@@ -176,16 +176,16 @@ void begin(uint8_t bright, bool flip, bool voice, uint8_t volume, bool night, ui
 
 void message(const char* line, float progress) {
   if (useFrame) {
-    splash(frame, line, ui.night, progress);
+    splash(frame, line, ui.theme, progress);
     shownOk = false;
     send();
   } else {
-    splash(lcd, line, ui.night, progress);
+    splash(lcd, line, ui.theme, progress);
   }
 }
 
 void service(const scr::Dev* d, int n, Info& in, const Actions& a) {
-  int32_t x, y;
+  int32_t x = 0, y = 0;
   bool t = lcd.getTouch(&x, &y);
   uint32_t now = millis();
   if (t) seenAt = now;
@@ -320,14 +320,14 @@ void updTask(void*) {
     const char* note = upd.install ? scr::tr("Do not switch off.") : "";
     if (!useFrame) {  // no PSRAM: straight on the panel
       lcd.startWrite();
-      if (gen != drawn) updateScreen(lcd, ui.night, title, line, note, p, now), drawn = gen;
+      if (gen != drawn) updateScreen(lcd, ui.theme, title, line, note, p, now), drawn = gen;
       else {
         int r[2][4];
         updateAnim(lcd, p, now, r);
       }
       lcd.endWrite();
     } else if (gen != drawn) {
-      updateScreen(frame, ui.night, title, line, note, p, now);
+      updateScreen(frame, ui.theme, title, line, note, p, now);
       send();
       drawn = gen;
     } else {
@@ -387,6 +387,12 @@ void stats(char* out, size_t n, bool reset) {
            (unsigned)st.draws, (unsigned)(st.drawSum / k), (unsigned)st.drawMax, (unsigned)(st.sendSum / k),
            (unsigned)st.sendMax, (unsigned)(st.pxSum / k * 100 / (W * H / 100)), (unsigned)st.full);
   if (reset) st = Stats();
+}
+
+void devicesChanged() {
+  if (ui.view == V_DEVICE) ui.view = V_LIST;
+  ui.armed = false;
+  dirty = true;
 }
 
 void showWifi() {

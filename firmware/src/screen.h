@@ -5,7 +5,7 @@
 namespace screen {
 
 // the saved settings
-void begin(uint8_t bright, bool flip, bool voice, uint8_t volume, bool night, uint8_t sleepMin,
+void begin(uint8_t bright, bool flip, bool voice, uint8_t volume, uint8_t theme, uint8_t sleepMin,
            uint8_t idleTenths, uint8_t alarmSoc, uint8_t startTenths = 120);
 void message(const char* line, float progress = -1);  // while starting: what it does, and how far (0..1)
 // Call from loop(). Reads the touch screen and redraws twice a second on the pages with live
@@ -18,6 +18,9 @@ bool settingsChanged(Ui& out);
 void redraw();  // soon, e.g. after a device was added from the web page
 void wake();    // light the screen again, e.g. for a new alarm
 void showWifi(); // open the WiFi menu, e.g. after the restart that checked for an update
+// A device was deleted from the web page: the device pages are counted again, so a page that was
+// open (and a Delete pressed once there) must not go on with another device in its place
+void devicesChanged();
 // While an update is looked for or installed (setup() waits for it): its own screen, which moves
 // all the time from a task of its own, also while GitHub is slow to answer, so it never looks
 // stuck. updateStep() from anywhere: what it does now, and how far (0..1, below 0 not known).

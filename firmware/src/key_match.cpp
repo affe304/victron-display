@@ -99,9 +99,10 @@ Match repairKey(uint8_t key[16], const Alt* alts, int n, const Samples& s, CtrFn
       uint8_t k[16];
       memcpy(k, key, 16);
       for (int i = 0; i < n; i++)
-        if (mask >> i & 1) {
+        if (mask >> i & 1 && alts[i].pos < 32) {  // 32 hex digits; main.cpp only gives these
           uint8_t& b = k[alts[i].pos / 2];
-          b = alts[i].pos & 1 ? (b & 0xF0) | alts[i].nibble : (b & 0x0F) | alts[i].nibble << 4;
+          uint8_t v = alts[i].nibble & 0x0F;
+          b = alts[i].pos & 1 ? (b & 0xF0) | v : (b & 0x0F) | v << 4;
         }
       if (!keyFits(k, s, ctr)) continue;
       if (s.count < 2) return MATCH_UNSURE;  // one sample proves little

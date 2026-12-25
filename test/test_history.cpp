@@ -115,6 +115,18 @@ int main() {
     CHECK(fabs(s.max - 14.0f) < 0.02 && fabs(s.min - 12.7f) < 0.02);  // the highest second, and the starter battery
     hist::series(hist::Q_PV, 3600, U, 400, s);
     CHECK(fabs(s.pvPeak - 400) < 1 && fabs(s.pvWh - (200 * 150 + 400 * 150) / 3600.0f) < 1);
+    // the clock put back two minutes (a correction from the internet): the newest record is a little
+    // ahead of it, and is still shown as now, not as 136 years ago (which emptied the graph)
+    hist::series(hist::Q_PV, 3600, U - 120, 400, s);
+    CHECK(s.any && s.has[399]);
+  }
+  {  // no flash area at all
+    hist::begin(nullptr);
+    CHECK(hist::count() == 0);
+    hist::feed(T, U, 70, 12.8f, -5, 0, 12.7f);
+    hist::Series s;
+    hist::series(hist::Q_SOC, 3600, U, 400, s);
+    CHECK(!s.any);
   }
   printf("history: %d passed, %d failed\n", ok, bad);
   return bad != 0;
