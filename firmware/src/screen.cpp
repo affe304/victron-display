@@ -209,6 +209,7 @@ void service(const scr::Dev* d, int n, Info& in, const Actions& a) {
     ui.view = V_LIST;
     ui.group = 0;
     ui.confirm = 0;  // a question that was up goes: it is not answered in the dark
+    ui.swap = -1;
     ui.msg[0] = 0;
     return;
   }
@@ -392,6 +393,8 @@ void stats(char* out, size_t n, bool reset) {
 
 void devicesChanged() {
   if (ui.view == V_DEVICE) ui.view = V_LIST;
+  if (ui.swap >= 0 && (ui.view == V_NEAR || ui.view == V_KEY)) ui.view = V_LIST;
+  ui.swap = -1;
   ui.armed = false;
   dirty = true;
 }

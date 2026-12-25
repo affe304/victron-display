@@ -68,6 +68,13 @@ Se "Det här är inte kontrollerat" längst ner.
   Meny-fliken får en röd prick när något är fel.
 - **+ Lägg till** i enhetslistan: välj en Victron-enhet som hörs i närheten och skriv in nyckeln (0–9, A–F).
   Skärmen provar nyckeln mot det enheten sänder innan den sparas.
+- **Byt ut** (1.6.0), på en enhets sida bredvid Ta bort: när en enhet gått sönder och byts mot en ny av samma sort
+  (en SuperPack, en SmartShunt). Skärmen visar de nya enheterna av samma sort som hörs (alla, om den gamlas sort inte
+  är känd), man väljer den nya och skriver in dess nyckel. Den nya tar den gamlas plats: **samma namn, samma
+  NMEA 2000-instans** (plottrarna visar den som förut) och samma val under Laddar. Bara MAC-adressen och nyckeln byts.
+  Nyckeln provas mot det den nya sänder, och en enhet av en annan sort eller en som redan är tillagd godtas inte.
+  På webbsidan: öppna enheten, välj den nya under **Bytt mot en ny enhet** och klistra in dess nyckel. På Cerbon blir
+  den nya en ny enhet (Cerbon känner igen enheterna på MAC-adressen). Säkerhetskopian på SD-kortet uppdateras.
 - **Inställningar**: WiFi, NMEA 2000, språk (engelska, svenska eller finska), ljus, färger,
   skärmsläckare, vänd skärmen, röst och volym.
 - **Färger** (1.5.0): Inställningar › Ljus › knappen med temats namn öppnar en sida med sex teman, var och en som en

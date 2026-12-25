@@ -169,6 +169,32 @@ int main() {
   scr::lang = scr::LANG_SV; page(s, ui, v, in, "test/out/04c-device-shunt-sv.ppm");
   scr::lang = scr::LANG_FI; ui.startTenths = 0; page(s, ui, v, in, "test/out/04d-device-shunt-fi-off.ppm");
   scr::lang = scr::LANG_EN; ui.startTenths = 120; ui.sel = 5;
+  {  // Replace: a new unit for a broken one, among those heard of the same kind, then its key
+    static int got = -1; static uint64_t gotMac = 0;
+    screen::Actions ra;
+    ra.replaceDevice = [](int i, uint64_t mac, const uint8_t*) -> const char* { got = i; gotMac = mac; return nullptr; };
+    screen::Ui r; r.page = screen::P_MENU; r.view = screen::V_DEVICE; r.sel = 5;
+    page(s, r, v, in, "test/out/04e-device-replace.ppm");
+    int rx, ry, rw, rh, x = 300;
+    for (; x > 100 && !(screen::hit(x, 26, rx, ry, rw, rh) && rx > 150 && rx < 330); x -= 4) {}
+    screen::press(r, rx + rw / 2, 26, v.data(), v.size(), in, ra);
+    if (r.view != screen::V_NEAR || r.swap != 5) { printf("FAIL: Replace did not open the list\n"); return 1; }
+    page(s, r, v, in, "test/out/08-replace-choose.ppm");
+    scr::lang = scr::LANG_SV; page(s, r, v, in, "test/out/08b-replace-choose-sv.ppm"); scr::lang = scr::LANG_EN;
+    screen::press(r, 200, 76 + 22, v.data(), v.size(), in, ra);  // the SuperPack heard
+    if (r.view != screen::V_KEY || r.mac != near[0].mac) { printf("FAIL: choosing the new unit\n"); return 1; }
+    snprintf(r.key, sizeof(r.key), "00112233445566778899aabbccddeeff");
+    page(s, r, v, in, "test/out/08c-replace-key.ppm");
+    screen::press(r, 445, 130 + 2 * 46 + 20, v.data(), v.size(), in, ra);  // OK
+    if (got != 5 || gotMac != near[0].mac || r.view != screen::V_DEVICE || r.sel != 5 || r.swap != -1) {
+      printf("FAIL: the new unit was not put in place (%d)\n", got); return 1; }
+    page(s, r, v, in, "test/out/08d-replaced.ppm");
+    // an Orion XS: no new one of its kind heard; Back goes to its page
+    r = screen::Ui(); r.page = screen::P_MENU; r.view = screen::V_NEAR; r.swap = 1; r.sel = 1;
+    scr::lang = scr::LANG_SV; page(s, r, v, in, "test/out/08e-replace-none-sv.ppm"); scr::lang = scr::LANG_EN;
+    screen::press(r, 30, 26, v.data(), v.size(), in, ra);
+    if (r.view != screen::V_DEVICE || r.sel != 1 || r.swap != -1) { printf("FAIL: Back from Replace\n"); return 1; }
+  }
   ui.view = screen::V_SETTINGS; page(s, ui, v, in, "test/out/05-settings.ppm");
   ui.view = screen::V_NEAR; page(s, ui, v, in, "test/out/06-add.ppm");
   ui.view = screen::V_KEY; ui.mac = 0xC03B98112233ULL; snprintf(ui.who, sizeof(ui.who), "SuperPack NG HQ2345"); snprintf(ui.key, sizeof(ui.key), "0a1b2c3d4e5f60718293");

@@ -330,6 +330,7 @@ static void fuzzScreen() {
   ui.page = (screen::Page)rnd(4);
   ui.view = (screen::View)rnd(10);
   ui.sel = (int)rnd(n + 4) - 2;
+  ui.swap = (int)rnd(n + 4) - 2;
   ui.group = (uint8_t)rnd(7);
   ui.scroll = (int)rnd(40) - 5;
   ui.mac = R();
@@ -343,6 +344,7 @@ static void fuzzScreen() {
 
   screen::Actions a;
   a.addDevice = [](uint64_t, const uint8_t*) -> const char* { return noErr(); };
+  a.replaceDevice = [](int, uint64_t, const uint8_t*) -> const char* { return noErr(); };
   a.deleteDevice = [](int) { calls++; };
   a.wifi = [](uint8_t) { calls++; };
   a.n2k = [](bool) { calls++; };

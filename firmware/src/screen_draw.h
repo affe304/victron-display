@@ -75,6 +75,9 @@ struct Info {
 // What the screen's buttons ask main.cpp to do
 struct Actions {
   const char* (*addDevice)(uint64_t mac, const uint8_t key[16]) = nullptr;  // nullptr = ok, else an error
+  // A new unit in the place of device index (a broken one changed): it keeps the name, the NMEA 2000
+  // instance and what it charges. nullptr = ok, else an error
+  const char* (*replaceDevice)(int index, uint64_t mac, const uint8_t key[16]) = nullptr;
   void (*deleteDevice)(int index) = nullptr;
   void (*wifi)(uint8_t mode) = nullptr;  // 0 off, 1 on for 30 min, 2 always on
   void (*n2k)(bool on) = nullptr;        // restarts
@@ -106,6 +109,7 @@ struct Ui {
   Page page = P_HOME;
   View view = V_LIST;
   int sel = -1;         // device (V_DEVICE)
+  int swap = -1;        // V_NEAR and V_KEY: a new unit for this device (Replace), -1: a device to add
   uint8_t group = 0;    // opened from a card on the overview: only its devices (engine, sun, battery, loads)
   int scroll = 0;       // first row shown in a list
   uint64_t mac = 0;     // device being added

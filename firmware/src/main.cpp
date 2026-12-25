@@ -842,6 +842,7 @@ static void handleStatus() {
     o["inst"] = d.instance;
     o["wrongKey"] = d.wrongKey;
     o["cerbo"] = cerboOnline() ? d.cerbo : String("");
+    if (d.rt) o["type"] = vble::typeName(d.rt);  // also when it is not heard (a broken one to replace)
     if (d.lastOk) {
       o["age"] = (now - d.lastOk) / 1000;
       o["d"] = serialized(d.values);
@@ -983,6 +984,26 @@ static void handleMatch() {
   if (hit) doc["type"] = vble::typeName(hit->recordType);
   if (hit) doc["supported"] = vble::supported(hit->recordType);
   sendJson(200, doc);
+}
+
+static const char* replaceDevice(size_t i, uint64_t mac, const uint8_t key[16]);  // below, beside actAdd
+
+// A new unit in an added device's place (see replaceDevice): mac = the old one, new = the new one's MAC
+static void handleDeviceReplace() {
+  if (!guarded()) return;
+  uint64_t mac, neu;
+  uint8_t key[16];
+  if (!parseMac(server.arg("mac"), mac) || !parseMac(server.arg("new"), neu))
+    return reply(400, "The MAC address must have 12 characters, 0-9 and A-F.");
+  if (!parseHex(server.arg("key"), key, 16)) return reply(400, "The key must have 32 characters, 0-9 and A-F.");
+  for (size_t i = 0; i < devices.size(); i++)
+    if (devices[i].mac == mac) {
+      const char* err = replaceDevice(i, neu, key);
+      if (err) return reply(400, err);
+      screen::redraw();
+      return reply(200);
+    }
+  reply(400, "The device is not there any more.");
 }
 
 static void handleDeviceDelete() {
@@ -1162,6 +1183,7 @@ static void setupWeb() {
   server.on("/api/device", HTTP_POST, handleDeviceSave);
   server.on("/api/match", HTTP_POST, handleMatch);
   server.on("/api/device/delete", HTTP_POST, handleDeviceDelete);
+  server.on("/api/device/replace", HTTP_POST, handleDeviceReplace);
   server.on("/api/wifi/scan", HTTP_GET, handleWifiScan);
   server.on("/api/wifi", HTTP_POST, handleWifiSave);
   server.on("/api/cerbo", HTTP_POST, handleCerboSave);
@@ -1332,11 +1354,8 @@ static void actDemo(bool on) {
   Serial.printf("Demo %s\n", on ? "on" : "off");
 }
 
-static const char* actAdd(uint64_t mac, const uint8_t key[16]) {
-  if (demoOn) return "End the demo first.";
-  Device* d = findDevice(mac);
-  if (!d && devices.size() >= MAX_DEVICES) return "The screen handles at most 16 devices.";
-  static Seen s;
+// The device heard as mac, and whether key fits what it sends: nullptr, or what is wrong
+static const char* checkHeard(uint64_t mac, const uint8_t key[16], Seen& s) {
   bool have = false;
   {
     std::lock_guard<std::mutex> lock(seenMutex);
@@ -1349,6 +1368,15 @@ static const char* actAdd(uint64_t mac, const uint8_t key[16]) {
   if (!have) return "The device is not heard right now. Bring the screen closer.";
   if (s.raw[7] != key[0]) return "The key does not belong to this device. Copy it again in VictronConnect.";
   if (!vble::keyFits(key, s.samples, aesCtr)) return "The key does not fit what the device sends. Check it in VictronConnect.";
+  return nullptr;
+}
+
+static const char* actAdd(uint64_t mac, const uint8_t key[16]) {
+  if (demoOn) return "End the demo first.";
+  Device* d = findDevice(mac);
+  if (!d && devices.size() >= MAX_DEVICES) return "The screen handles at most 16 devices.";
+  static Seen s;
+  if (const char* err = checkHeard(mac, key, s)) return err;
   if (!d) {
     devices.emplace_back();
     d = &devices.back();
@@ -1361,6 +1389,38 @@ static const char* actAdd(uint64_t mac, const uint8_t key[16]) {
   d->rt = s.recordType;
   saveDevices();
   return nullptr;
+}
+
+// A broken unit changed for a new one of the same kind: the new one takes the old one's place, with its
+// name, its NMEA 2000 instance (so the plotters go on showing it as before) and what it charges. Only the
+// MAC address and the key change. On the Cerbo the new one is a new device (the Cerbo knows them by MAC).
+static const char* replaceDevice(size_t i, uint64_t mac, const uint8_t key[16]) {
+  if (demoOn) return "End the demo first.";
+  if (i >= devices.size()) return "The device is not there any more.";
+  if (devices[i].mac == mac) return "That is the same unit. Choose the new one.";
+  if (findDevice(mac)) return "That device is already added. Delete it first, or choose another.";
+  static Seen s;
+  if (const char* err = checkHeard(mac, key, s)) return err;
+  Device& d = devices[i];
+  if (d.rt && s.recordType != d.rt) return "The new device is another kind. Add it as a new device instead.";
+  Serial.printf("Replaced %s: %s -> %s\n", d.name.c_str(), macText(d.mac, true).c_str(), macText(mac, true).c_str());
+  d.mac = mac;
+  memcpy(d.key, key, 16);
+  d.rt = s.recordType;
+  d.psu = false;  // found again from what the new one sends
+  d.wrongKey = false;
+  d.lastN2k = d.lastSent = d.lastOk = 0;
+  d.pgns = 0;
+  d.dec = vble::Decoded();
+  d.plainLen = 0;
+  d.values = "{}";
+  d.role = "";
+  d.cerbo = d.product = "";
+  saveDevices();
+  return nullptr;
+}
+static const char* actReplace(int i, uint64_t mac, const uint8_t key[16]) {
+  return i < 0 ? "The device is not there any more." : replaceDevice((size_t)i, mac, key);
 }
 
 static void actDelete(int i) {
@@ -1847,6 +1907,7 @@ static void serviceScreen() {
 
   static screen::Actions act;
   act.addDevice = actAdd;
+  act.replaceDevice = actReplace;
   act.deleteDevice = actDelete;
   act.wifi = actWifi;
   act.n2k = actN2k;

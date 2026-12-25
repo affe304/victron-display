@@ -114,7 +114,7 @@ enum Act : uint8_t {
   A_TAB, A_SAY, A_SETTINGS, A_WIFI, A_N2K, A_LANG, A_DIM, A_BRIGHT, A_FLIP, A_THEME, A_VOICE, A_VOL_DN, A_VOL_UP,
   A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_ALARM_DN, A_ALARM_UP, A_HIST_Q, A_HIST_RANGE, A_SOLAR_GRAPH, A_DEMO, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
   A_KBDEL, A_KBSHIFT, A_KBSYM, A_KBOK, A_UPD_CHECK, A_UPD_INSTALL, A_BACK, A_ADD, A_DEV, A_NEAR, A_KEYCH, A_KEYDEL, A_KEYOK, A_DELETE, A_UP, A_DOWN,
-  A_BACKUP_OPEN, A_BK_SAVE, A_BK_RESTORE, A_GROUP, A_CHARGES, A_START_DN, A_START_UP, A_THEME_OPEN, A_FACTORY, A_ASK_YES, A_ASK_NO
+  A_BACKUP_OPEN, A_BK_SAVE, A_BK_RESTORE, A_GROUP, A_CHARGES, A_START_DN, A_START_UP, A_THEME_OPEN, A_FACTORY, A_ASK_YES, A_ASK_NO, A_SWAP
 };
 struct Btn { int16_t x, y, w, h; Act act; int16_t arg; bool round; };  // round: a card of its own, as wide
 Btn btns[56];
@@ -1223,11 +1223,18 @@ void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info
   scr::Summary s = scr::summary(x);
   // Delete at the right of the header; pressed once it asks again, in red
   int right = W - 10;
-  if (!demoNow) {  // a made-up device cannot be deleted
+  if (!demoNow) {  // a made-up device cannot be deleted or replaced
     const char* dl = tr(ui.armed ? "Tap again to delete" : "Delete");
     int dw = width(g, &fSM, dl) + 28;
     button(g, W - 10 - dw, 10, dw, 32, dl, A_DELETE, 0, ui.armed ? B_ALERT : B_DANGER);
     right = W - 10 - dw - 8;
+    // a broken unit changed for a new one of the same kind: the new one takes its place
+    if (!ui.armed) {
+      const char* rl = tr("Replace");
+      int rw = width(g, &fSM, rl) + 28;
+      button(g, right - rw, 10, rw, 32, rl, A_SWAP, 0, B_SOFT);
+      right -= rw + 8;
+    }
   }
   // the SmartShunt's page: tap the speaker to hear the battery's status
   if (x.rt == vble::REC_BATTERY_MONITOR && in.voiceOk && ui.voice) {
@@ -1304,6 +1311,7 @@ void menuDevice(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info
   text(g, &fT, 12, 252, t, x.heard == scr::NEVER || x.rssi < -88 ? WARN : DIM, textdatum_t::baseline_left,
        W - 24 - tw - 12);
   text(g, &fT, W - 12, 252, tn, DIM, textdatum_t::baseline_right);
+  if (*ui.msg) toast(g, ui.msg, CH - 50, 40);  // e.g. "SmartShunt replaced"
 }
 
 void menuSettings(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
@@ -1515,19 +1523,37 @@ void menuPass(lgfx::LovyanGFX& g, const Ui& ui) {
   button(g, x0 + wide + gap + sp + gap, y, wide, kh, "OK", A_KBOK, 0, B_MAIN, &fSM, ok);
 }
 
-void menuNear(lgfx::LovyanGFX& g, Ui& ui, const Info& in) {
-  const int top = 52, rowH = 44, step = 50, rows = (CH - top + step - rowH) / step;
-  int right = listArrows(g, ui, in.nearN, rows, W - 10);
-  header(g, tr("Add device"), right);
-  if (!in.nearN) {
+void menuNear(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in) {
+  // Replace: a new unit for this device, so only devices of its kind (any, while its kind is not known)
+  const bool swap = ui.swap >= 0 && ui.swap < n;
+  const uint8_t kind = swap ? d[ui.swap].rt : 0;
+  int idx[16], k = 0;
+  for (int i = 0; i < in.nearN && k < 16; i++)
+    if (!swap || !kind || !in.near[i].rt || in.near[i].rt == kind) idx[k++] = i;
+  const int top = swap ? 76 : 52, rowH = 44, step = 50, rows = (CH - top + step - rowH) / step;
+  int right = listArrows(g, ui, k, rows, W - 10);
+  if (swap) {
+    char t[96];
+    snprintf(t, sizeof(t), tr("New unit for %s"), d[ui.swap].name);
+    header(g, t, right);
+    text(g, &fT, 12, 66, tr("The new one keeps its name, NMEA 2000 instance and settings."), DIM,
+         textdatum_t::baseline_left, W - 24);
+  } else {
+    header(g, tr("Add device"), right);
+  }
+  if (!k) {
     card(g, 10, top, W - 20, 120, CARD);
-    text(g, &fSM, W / 2, top + 34, tr("No new Victron devices heard"), DIM, textdatum_t::middle_center, W - 40);
-    text(g, &fT, W / 2, top + 64, tr("Turn on Instant readout in VictronConnect"), DIM, textdatum_t::middle_center, W - 40);
+    text(g, &fSM, W / 2, top + 34, tr(swap ? "No new device of the same kind heard" : "No new Victron devices heard"), DIM,
+         textdatum_t::middle_center, W - 40);
+    text(g, &fT, W / 2, top + 64, tr(swap ? "Turn on Instant readout on the new one in VictronConnect"
+                                          : "Turn on Instant readout in VictronConnect"),
+         DIM, textdatum_t::middle_center, W - 40);
     text(g, &fT, W / 2, top + 84, tr("and bring the screen closer"), DIM, textdatum_t::middle_center, W - 40);
     return;
   }
-  for (int r = 0; r < rows && ui.scroll + r < in.nearN; r++) {
-    const Near& x = in.near[ui.scroll + r];
+  for (int r = 0; r < rows && ui.scroll + r < k; r++) {
+    const int ni = idx[ui.scroll + r];
+    const Near& x = in.near[ni];
     int y = top + r * step;
     char t[96], m[24];
     snprintf(m, sizeof(m), "%02X:%02X:%02X:%02X:%02X:%02X", (unsigned)(x.mac >> 40 & 255), (unsigned)(x.mac >> 32 & 255),
@@ -1541,7 +1567,7 @@ void menuNear(lgfx::LovyanGFX& g, Ui& ui, const Info& in) {
     if (x.readout) {
       g.fillSmoothCircle(W - 38, y + rowH / 2, 13, ACC);
       text(g, &fR, W - 38, y + rowH / 2, "+", ACC_INK, textdatum_t::middle_center);
-      reg(10, y, W - 20, rowH, A_NEAR, ui.scroll + r, true);
+      reg(10, y, W - 20, rowH, A_NEAR, ni, true);
     }
   }
 }
@@ -1687,7 +1713,7 @@ void menu(lgfx::LovyanGFX& g, Ui& ui, const scr::Dev* d, int n, const Info& in) 
   switch (ui.view) {
     case V_DEVICE: menuDevice(g, ui, d, n, in); break;
     case V_SETTINGS: menuSettings(g, ui, in); break;
-    case V_NEAR: menuNear(g, ui, in); break;
+    case V_NEAR: menuNear(g, ui, d, n, in); break;
     case V_KEY: menuKey(g, ui); break;
     case V_WIFI: menuWifi(g, ui, in); break;
     case V_NETS: menuNets(g, ui, in); break;
@@ -2003,6 +2029,7 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
       ui.view = V_LIST;
       ui.scroll = 0;
       ui.group = 0;
+      ui.swap = -1;
       break;
     case A_CHARGES:
       if (a.charges && ui.sel >= 0 && ui.sel < n) a.charges(ui.sel, (uint8_t)b->arg);
@@ -2177,12 +2204,22 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
         ui.scroll = 0;
         break;
       }
+      if (ui.view == V_NEAR && ui.swap >= 0 && ui.swap < n) {  // Replace: back to the device's page
+        ui.view = V_DEVICE, ui.sel = ui.swap, ui.swap = -1, ui.scroll = 0;
+        break;
+      }
       ui.view = ui.view == V_KEY ? V_NEAR : ui.view == V_WIFI || ui.view == V_BACKUP || ui.view == V_THEME ? V_SETTINGS
               : ui.view == V_NETS ? V_WIFI : ui.view == V_PASS ? V_NETS : V_LIST;
       memset(ui.pass, 0, sizeof(ui.pass));
       ui.scroll = 0;
       break;
-    case A_ADD: ui.view = V_NEAR; ui.scroll = 0; break;
+    case A_ADD: ui.view = V_NEAR; ui.scroll = 0; ui.swap = -1; break;
+    case A_SWAP:  // a new unit for this device: choose it among those heard, then its key
+      if (ui.sel < 0 || ui.sel >= n) break;
+      ui.swap = ui.sel;
+      ui.view = V_NEAR;
+      ui.scroll = 0;
+      break;
     case A_DEV: ui.view = V_DEVICE; ui.sel = b->arg; ui.armed = false; break;
     case A_NEAR:
       if (b->arg < in.nearN) {
@@ -2204,7 +2241,7 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
       break;
     }
     case A_KEYOK: {
-      if (strlen(ui.key) != 32 || !a.addDevice) return false;
+      if (strlen(ui.key) != 32 || (ui.swap >= 0 ? !a.replaceDevice : !a.addDevice)) return false;
       auto hx = [](char c) {
         return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
       };
@@ -2213,6 +2250,20 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
         int hi = hx(ui.key[2 * i]), lo = hx(ui.key[2 * i + 1]);
         if (hi < 0 || lo < 0) return false;  // the keys on the screen only give 0-9 and a-f
         k[i] = (uint8_t)(hi << 4 | lo);
+      }
+      if (ui.swap >= 0) {  // Replace: the new unit in the old one's place
+        if (ui.swap >= n) return false;
+        const char* err = a.replaceDevice(ui.swap, ui.mac, k);
+        keepMsg = true;
+        if (err) {
+          snprintf(ui.msg, sizeof(ui.msg), "%s", tr(err));
+          ui.msgLevel = scr::L_BAD;
+        } else {
+          snprintf(ui.msg, sizeof(ui.msg), tr("%s replaced. The key fits."), d[ui.swap].name);
+          ui.msgLevel = scr::L_OK;
+          ui.view = V_DEVICE, ui.sel = ui.swap, ui.swap = -1, ui.scroll = 0;
+        }
+        break;
       }
       const char* err = a.addDevice(ui.mac, k);
       if (err) {
