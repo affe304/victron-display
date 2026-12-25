@@ -118,6 +118,10 @@ Så att en trasig skärm kan bytas utan att någon lägger in alla enheter igen.
   kortet och filen därefter.
 - **SD-kort** i facket på baksidan (FAT32): skärmen sparar `victron-display-backup.json` där av sig själv några
   sekunder efter att en enhet eller inställning ändrats, och vid start om kortet saknar den.
+- **Byt skärm** (1.6.1), på sidan Säkerhetskopia: när skärmen själv krånglar. Frågar först, sparar sedan en ny
+  säkerhetskopia på SD-kortet direkt (även över en annan skärms) och visar stegen: stäng av, flytta kortet, starta
+  den nya och tryck Återställ. Utan SD-kort säger den att man ska sätta i ett, eller ladda ner kopian på webbsidan.
+  Är skärmen helt död räcker kopian som redan ligger på kortet: den sparas av sig själv vid varje ändring.
 - **Byta skärm**: flytta SD-kortet till den nya skärmen (med 1.2.0 eller senare). Har den inga enheter står det
   **Säkerhetskopia hittad på SD-kortet** i enhetslistan med knappen **Återställ**. Den frågar en gång till (hur många
   enheter och när den sparades), Ja, skärmen startar om och allt är som förut.
@@ -158,7 +162,10 @@ WiFi är **av** som standard, eftersom det drar ström. Allt om WiFi finns i en 
   (123 för siffror och tecken, ↑ för en stor bokstav) → OK. Skärmen ansluter direkt, utan omstart.
 - **Eget nät**: Spruce Hill Victron Bridge (före 1.5.0: Victron-Display), lösenord victron123, http://192.168.4.1. Där finns webbsidan, där man också kan lägga
   till enheter från skärmdumpar av VictronConnect, som i bryggan.
-- **Version**: Sök letar online efter en ny version, Installera hämtar den. Skärmen startar om för båda och visar
+- **Internet** (1.6.1) visar läget först: "Ansluten · Marina · 10.20.31.44", "Ansluter till Marina …" eller
+  "Av · använder Marina när WiFi är på". Förut stod nätets namn först även när WiFi var av, så det såg anslutet ut.
+- **Uppdateringar** (raden heter så från 1.6.1, med versionen skärmen har): Sök letar online efter en ny version,
+  Installera hämtar den. Skärmen startar om för båda och visar
   sedan WiFi-menyn med svaret. Svaret visar när det kollades ("Senaste versionen · kollat 3 h sedan"), eftersom
   skärmen bara letar vid start och när man trycker Sök: en version som kommit ut efteråt syns först efter nästa Sök.
 

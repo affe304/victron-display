@@ -212,6 +212,11 @@ int main() {
       page(s, ui, v, u, "test/out/20b-wifi-checked-hours-ago.ppm");
       scr::lang = scr::LANG_SV; u.updAgeS = 240; page(s, ui, v, u, "test/out/20c-wifi-up-to-date-sv.ppm");
       scr::lang = scr::LANG_FI; u.latest = "1.0.2"; u.newer = true; page(s, ui, v, u, "test/out/20d-wifi-newer-fi.ppm");
+      // WiFi off with a network chosen: it says Off first, not the network's name as if connected
+      scr::lang = scr::LANG_SV; u = w; u.staOk = false; u.wifiMode = 0; u.apOn = false; u.ip[0] = 0; u.latest = "1.6.1"; u.newer = false;
+      u.updAgeS = 2 * 86400; page(s, ui, v, u, "test/out/20e-wifi-off-sv.ppm");
+      u.wifiMode = 1; u.wifiMinutes = 29; u.apOn = true; page(s, ui, v, u, "test/out/20f-wifi-connecting-sv.ppm");
+      scr::lang = scr::LANG_EN; u.wifiMode = 0; u.apOn = false; page(s, ui, v, u, "test/out/20g-wifi-off.ppm");
       scr::lang = scr::LANG_EN; }
     // the backup page, and the offer on a new display with the old one's card
     { screen::Info b = in; b.unixNow = 1798024000; b.realDevices = (int)v.size();
@@ -221,6 +226,28 @@ int main() {
       b.sdSame = false; b.sdForeign = true; b.sdSaved = b.unixNow - 3 * 86400; ui.confirm = 1;
       page(s, ui, v, b, "test/out/25c-backup-other-display-restore-ask.ppm");
       ui.confirm = 2; page(s, ui, v, b, "test/out/25l-replace-ask.ppm"); ui.confirm = 0;
+      {  // Change display: the backup page's button, the question, a save, then the steps
+        static int saves = 0;
+        screen::Actions ha;
+        ha.backupSave = []() -> const char* { saves++; return nullptr; };
+        screen::Info c = b; c.sdForeign = false; c.sdSame = true;
+        screen::Ui h; h.page = screen::P_MENU; h.view = screen::V_BACKUP;
+        page(s, h, v, c, "test/out/27-backup-change-display.ppm");
+        int rx, ry, rw, rh, x = 470;
+        for (; x > 0 && !(screen::hit(x, 146, rx, ry, rw, rh) && x > 280); x -= 6) {}
+        screen::press(h, x, 146, v.data(), v.size(), c, ha);
+        if (h.confirm != 4 || saves) { printf("FAIL: Change display did not ask first\n"); return 1; }
+        scr::lang = scr::LANG_SV; page(s, h, v, c, "test/out/27b-change-display-ask-sv.ppm"); scr::lang = scr::LANG_EN;
+        page(s, h, v, c, "test/out/27c-change-display-ask.ppm");
+        screen::press(h, 330, 200, v.data(), v.size(), c, ha);  // Save the backup
+        if (h.confirm != 5 || saves != 1) { printf("FAIL: Change display did not save and show the steps\n"); return 1; }
+        scr::lang = scr::LANG_SV; page(s, h, v, c, "test/out/27d-change-display-steps-sv.ppm"); scr::lang = scr::LANG_EN;
+        page(s, h, v, c, "test/out/27e-change-display-steps.ppm");
+        screen::press(h, 240, 200, v.data(), v.size(), c, ha);  // OK
+        if (h.confirm) { printf("FAIL: OK did not close the steps\n"); return 1; }
+        c.sd = 0; h.confirm = 4; scr::lang = scr::LANG_SV; page(s, h, v, c, "test/out/27f-change-display-no-card-sv.ppm");
+        scr::lang = scr::LANG_EN;
+      }
       scr::lang = scr::LANG_SV; ui.theme = screen::T_NIGHT; page(s, ui, v, b, "test/out/25d-backup-other-sv-night.ppm"); ui.theme = screen::T_DAY;
       // factory reset, pressed once: it says what goes and what stays
       ui.confirm = 3; page(s, ui, v, b, "test/out/26b-factory-reset-ask-sv.ppm");

@@ -114,7 +114,7 @@ enum Act : uint8_t {
   A_TAB, A_SAY, A_SETTINGS, A_WIFI, A_N2K, A_LANG, A_DIM, A_BRIGHT, A_FLIP, A_THEME, A_VOICE, A_VOL_DN, A_VOL_UP,
   A_SLEEP_DN, A_SLEEP_UP, A_IDLE_DN, A_IDLE_UP, A_ALARM_DN, A_ALARM_UP, A_HIST_Q, A_HIST_RANGE, A_SOLAR_GRAPH, A_DEMO, A_WIFI_OPEN, A_WIFI_MODE, A_NETS, A_NET, A_SCAN, A_KB,
   A_KBDEL, A_KBSHIFT, A_KBSYM, A_KBOK, A_UPD_CHECK, A_UPD_INSTALL, A_BACK, A_ADD, A_DEV, A_NEAR, A_KEYCH, A_KEYDEL, A_KEYOK, A_DELETE, A_UP, A_DOWN,
-  A_BACKUP_OPEN, A_BK_SAVE, A_BK_RESTORE, A_GROUP, A_CHARGES, A_START_DN, A_START_UP, A_THEME_OPEN, A_FACTORY, A_ASK_YES, A_ASK_NO, A_SWAP
+  A_BACKUP_OPEN, A_BK_SAVE, A_BK_RESTORE, A_GROUP, A_CHARGES, A_START_DN, A_START_UP, A_THEME_OPEN, A_FACTORY, A_ASK_YES, A_ASK_NO, A_SWAP, A_HANDOVER
 };
 struct Btn { int16_t x, y, w, h; Act act; int16_t arg; bool round; };  // round: a card of its own, as wide
 Btn btns[56];
@@ -1411,10 +1411,11 @@ void menuWifi(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   // the network for internet (a marina's or home WiFi)
   text(g, &fSM, x0, y + 23, "Internet", INK, textdatum_t::baseline_left);
   uint32_t col = DIM;
+  // what it is now first (off, connected, connecting), then the network: the name alone read as connected
   if (!in.staWanted) snprintf(t, sizeof(t), "%s", tr("No network chosen"));
-  else if (in.staOk) snprintf(t, sizeof(t), tr("%s · connected · %s"), in.staSsid, in.ip), col = OK;
-  else if (!in.wifiMode) snprintf(t, sizeof(t), tr("%s · WiFi is off"), in.staSsid);
-  else snprintf(t, sizeof(t), "%s · %s", in.staSsid, tr("Connecting …")), col = WARN;
+  else if (in.staOk) snprintf(t, sizeof(t), tr("Connected · %s · %s"), in.staSsid, in.ip), col = OK;
+  else if (!in.wifiMode) snprintf(t, sizeof(t), tr("Off · uses %s when WiFi is on"), in.staSsid);
+  else snprintf(t, sizeof(t), tr("Connecting to %s …"), in.staSsid), col = WARN;
   text(g, &fT, x0, y + 41, t, col, textdatum_t::baseline_left, bx - x0 - 10);
   button(g, bx, y + 11, bw, 32, tr("Choose"), A_NETS);
   y += rh;
@@ -1424,9 +1425,9 @@ void menuWifi(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   else snprintf(t, sizeof(t), "%s", tr("Off now. On while WiFi is on for 30 min."));
   text(g, &fT, x0, y + 41, t, in.apOn ? ACC : DIM, textdatum_t::baseline_left, W - 2 * x0);
   y += rh;
-  // updates, online
-  snprintf(t, sizeof(t), tr("Version %s"), in.fw);
-  text(g, &fSM, x0, y + 23, t, INK, textdatum_t::baseline_left);
+  // updates, online: the row says so, with the version the display has
+  snprintf(t, sizeof(t), tr("Updates · version %s"), in.fw);
+  text(g, &fSM, x0, y + 23, t, INK, textdatum_t::baseline_left, bx - x0 - 10);
   col = DIM;
   if (*in.updErr) snprintf(t, sizeof(t), "%s", tr(in.updErr)), col = BAD;
   else if (*in.latest) {
@@ -1654,6 +1655,7 @@ void menuBackup(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   };
   if (in.sd == 0) {
     btn(tr("Look again"), A_BACKUP_OPEN, B_SOFT);
+    btn(tr("Change display"), A_HANDOVER, B_SOFT, in.realDevices > 0 && !demoNow);
   } else {
     // another display's backup (or this one has nothing): Restore first and in blue; its own: Save first
     const bool restoreFirst = in.sd == 2 && (in.sdForeign || !in.realDevices);
@@ -1665,6 +1667,8 @@ void menuBackup(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
     btn(tr("Save now"), A_BK_SAVE, B_SOFT,
         in.realDevices > 0 && !demoNow);
     if (!restoreFirst) restore();
+    // the display itself broken or failing: a backup now, and how to go on with a new one
+    btn(tr("Change display"), A_HANDOVER, B_SOFT, in.realDevices > 0 && !demoNow);
   }
   // what it is for
   card(g, 10, 186, W - 20, 70, CARD);
@@ -1824,6 +1828,38 @@ void askBox(lgfx::LovyanGFX& g, const Ui& ui, const Info& in) {
   nb = 0;  // the page's buttons go
   g.fillRectAlpha(0, 0, W, H, 170, BG);
   const int x = 30, y = 28, w = W - 60, h = 212, xi = x + 22, wi = w - 44;
+  if (ui.confirm >= 4) {  // changing the display: a backup now, then the steps
+    const bool done = ui.confirm == 5, card_ = in.sd > 0;
+    card(g, x, y, w, h, done ? OK : ACC);
+    text(g, &fH2, xi, y + 36, tr(done ? "Ready for the new display" : "Change to a new display?"), INK,
+         textdatum_t::baseline_left, wi);
+    int ty = y + 64;
+    if (done) {
+      char t[96];
+      snprintf(t, sizeof(t), tr("Saved on the SD card: %d devices and the settings."), in.sdDevices);
+      text(g, &fT, xi, ty, t, OK, textdatum_t::baseline_left, wi);
+      const char* steps[3] = {tr("1. Switch this display off."), tr("2. Move the SD card to the new display."),
+                              tr("3. Start the new one and tap Restore.")};
+      for (int i = 0; i < 3; i++) wrap(g, &fS, xi, ty + 26 + i * 22, steps[i], INK, wi, 18);
+    } else if (card_) {
+      wrap(g, &fT, xi, ty, tr("A new backup is saved on the SD card now: the devices, their keys and all settings."), DIM, wi, 16);
+      wrap(g, &fT, xi, ty + 40, tr("Then the display tells you how to move it to the new one."), INK, wi, 16);
+    } else {
+      wrap(g, &fT, xi, ty, tr("There is no SD card in the display. Put one (FAT32) in the slot on the back, then tap Change display again."),
+           DIM, wi, 16);
+      wrap(g, &fT, xi, ty + 40, tr("Or download the backup on the web page (Settings, Backup) and restore it there on the new display."),
+           INK, wi, 16);
+    }
+    const int by = y + h - 58;
+    if (done || !card_) {
+      button(g, xi, by, wi, 40, "OK", A_ASK_NO, 0, B_MAIN);
+    } else {
+      const int bw = (wi - 12) / 2;
+      button(g, xi, by, bw, 40, tr("Cancel"), A_ASK_NO, 0, B_SOFT);
+      button(g, xi + bw + 12, by, bw, 40, tr("Save the backup"), A_ASK_YES, 0, B_MAIN);
+    }
+    return;
+  }
   card(g, x, y, w, h, ui.confirm == 2 ? WARN : BAD);
   char t[128], ago[24];
   const char *title, *yes;
@@ -2134,7 +2170,14 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
       const uint8_t c = ui.confirm;
       ui.confirm = 0;
       keepMsg = true;
-      if (c == 2) {
+      if (c == 4) {  // change display: the backup now, then the steps (or why it could not be saved)
+        doSave(ui, a);
+        if (ui.msgLevel == scr::L_OK) {
+          ui.msg[0] = 0;
+          ui.confirm = 5;
+          return true;
+        }
+      } else if (c == 2) {
         doSave(ui, a);
       } else if (c == 1) {
         const char* err = a.backupRestore ? a.backupRestore() : "";
@@ -2172,6 +2215,9 @@ bool press(Ui& ui, int x, int y, const scr::Dev* d, int n, const Info& in, const
       break;
     case A_FACTORY:  // asked first: everything goes, the display starts as new
       ui.confirm = 3;
+      return true;
+    case A_HANDOVER:  // the display itself is to be changed
+      ui.confirm = 4;
       return true;
     case A_VOICE: ui.voice = !ui.voice; ui.settingsChanged = true; break;
     case A_VOL_DN: ui.volume = stepTo(ui.volume, -1, VOL, 7); ui.settingsChanged = true; break;
